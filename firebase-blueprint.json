@@ -1,0 +1,168 @@
+{
+  "entities": {
+    "TrainerProfile": {
+      "title": "TrainerProfile",
+      "description": "Private trainer save data including progression, inventory bag, candies, Pokédex progress, and daily quests.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerName": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "team": { "type": "string", "enum": ["valor", "mystic", "instinct", "neutral"] },
+        "level": { "type": "number" },
+        "xp": { "type": "number" },
+        "stardust": { "type": "number" },
+        "pokeCoins": { "type": "number" },
+        "friendCode": { "type": "string", "minLength": 14, "maxLength": 14, "pattern": "^[0-9]{4}-[0-9]{4}-[0-9]{4}$" },
+        "totalCaught": { "type": "number" },
+        "totalBattlesWon": { "type": "number" },
+        "totalRaidsWon": { "type": "number" },
+        "totalStopsSpun": { "type": "number" },
+        "distanceWalkedKm": { "type": "number" },
+        "buddyPokemonId": { "type": "string", "maxLength": 128 },
+        "bag": { "type": "object" },
+        "candies": { "type": "object" },
+        "caughtSpeciesIds": { "type": "array" },
+        "seenSpeciesIds": { "type": "array" },
+        "dailyQuests": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "trainerName",
+        "team",
+        "level",
+        "xp",
+        "stardust",
+        "pokeCoins",
+        "friendCode",
+        "totalCaught",
+        "totalBattlesWon",
+        "totalRaidsWon",
+        "totalStopsSpun",
+        "distanceWalkedKm",
+        "bag",
+        "candies",
+        "caughtSpeciesIds",
+        "seenSpeciesIds",
+        "dailyQuests",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicTrainer": {
+      "title": "PublicTrainer",
+      "description": "PII-free public trainer card used for Friend Code lookup and Raid/PvP lobby display.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerName": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "team": { "type": "string", "enum": ["valor", "mystic", "instinct", "neutral"] },
+        "level": { "type": "number" },
+        "friendCode": { "type": "string", "minLength": 14, "maxLength": 14, "pattern": "^[0-9]{4}-[0-9]{4}-[0-9]{4}$" },
+        "totalCaught": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "trainerName", "team", "level", "friendCode", "totalCaught", "updatedAt"]
+    },
+    "OwnedPokemon": {
+      "title": "OwnedPokemon",
+      "description": "An individual Gen 1 or Gen 2 Pokémon (1-251), Special Research Mimikyu (#778), or Armored Mewtwo (#1500) caught and owned by a trainer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "speciesId": { "type": "number" },
+        "nickname": { "type": "string", "maxLength": 24 },
+        "cp": { "type": "number" },
+        "hp": { "type": "number" },
+        "maxHp": { "type": "number" },
+        "level": { "type": "number" },
+        "ivAtk": { "type": "number" },
+        "ivDef": { "type": "number" },
+        "ivSta": { "type": "number" },
+        "fastMoveId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "chargedMoveId": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "isShiny": { "type": "boolean" },
+        "isFavorite": { "type": "boolean" },
+        "caughtBiome": { "type": "string", "maxLength": 32 },
+        "caughtAt": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "speciesId",
+        "cp",
+        "hp",
+        "maxHp",
+        "level",
+        "ivAtk",
+        "ivDef",
+        "ivSta",
+        "fastMoveId",
+        "chargedMoveId",
+        "isShiny",
+        "isFavorite",
+        "caughtBiome",
+        "caughtAt",
+        "updatedAt"
+      ]
+    },
+    "FriendRecord": {
+      "title": "FriendRecord",
+      "description": "A trainer friend link stored under the owner trainer's friends subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "friendUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "trainerName": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "friendCode": { "type": "string", "minLength": 14, "maxLength": 14, "pattern": "^[0-9]{4}-[0-9]{4}-[0-9]{4}$" },
+        "team": { "type": "string", "enum": ["valor", "mystic", "instinct", "neutral"] },
+        "level": { "type": "number" },
+        "friendshipLevel": { "type": "number" },
+        "addedAt": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "friendUid", "trainerName", "friendCode", "team", "level", "friendshipLevel", "addedAt", "updatedAt"]
+    },
+    "GymClaim": {
+      "title": "GymClaim",
+      "description": "Cloud-persisted Gym team ownership and defending Gen 1 or Gen 2 Pokémon (1-251).",
+      "type": "object",
+      "properties": {
+        "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "gymName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "team": { "type": "string", "enum": ["valor", "mystic", "instinct", "neutral"] },
+        "leaderUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "leaderName": { "type": "string", "minLength": 2, "maxLength": 24 },
+        "defenderSpeciesId": { "type": "number" },
+        "defenderCp": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gymId", "gymName", "team", "leaderUid", "leaderName", "defenderSpeciesId", "defenderCp", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/trainers/{trainerId}": {
+      "schema": { "$ref": "#/entities/TrainerProfile" },
+      "description": "Private trainer profile and save progress, readable and writable only by the owner."
+    },
+    "/publicTrainers/{friendCode}": {
+      "schema": { "$ref": "#/entities/PublicTrainer" },
+      "description": "PII-free public trainer card keyed by 12-digit friendCode for direct get lookup without collection listing."
+    },
+    "/trainers/{trainerId}/pokemon/{pokemonId}": {
+      "schema": { "$ref": "#/entities/OwnedPokemon" },
+      "description": "Subcollection of caught Gen 1 & Gen 2 Pokémon (1-251) belonging to a trainer."
+    },
+    "/trainers/{trainerId}/friends/{friendUid}": {
+      "schema": { "$ref": "#/entities/FriendRecord" },
+      "description": "Subcollection of friends added by a trainer."
+    },
+    "/gymClaims/{gymId}": {
+      "schema": { "$ref": "#/entities/GymClaim" },
+      "description": "Shared Gym ownership records updated when trainers conquer a Gym."
+    }
+  }
+}

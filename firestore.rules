@@ -1,0 +1,349 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Catch-All Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Hardened Global Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFriendCode(code) {
+      return code is string && code.size() == 14 && code.matches('^[0-9]{4}-[0-9]{4}-[0-9]{4}$');
+    }
+
+    function isValidTeam(team) {
+      return team is string && team in ['valor', 'mystic', 'instinct', 'neutral'];
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isValidSpeciesId(id) {
+      return id is int && ((id >= 1 && id <= 251) || id == 778 || id == 1500);
+    }
+
+    // --- Validation Blueprints (Anti-Update-Gap) ---
+    function isValidTrainer(data, trainerId) {
+      return data.keys().hasAll([
+          'uid', 'trainerName', 'team', 'level', 'xp', 'stardust', 'pokeCoins',
+          'friendCode', 'totalCaught', 'totalBattlesWon', 'totalRaidsWon',
+          'totalStopsSpun', 'distanceWalkedKm', 'buddyPokemonId', 'bag',
+          'candies', 'caughtSpeciesIds', 'seenSpeciesIds', 'dailyQuests',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'trainerName', 'team', 'level', 'xp', 'stardust', 'pokeCoins',
+          'friendCode', 'totalCaught', 'totalBattlesWon', 'totalRaidsWon',
+          'totalStopsSpun', 'distanceWalkedKm', 'buddyPokemonId', 'bag',
+          'candies', 'caughtSpeciesIds', 'seenSpeciesIds', 'dailyQuests',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && data.uid == trainerId
+        && isValidId(data.uid)
+        && data.trainerName is string
+        && data.trainerName.size() >= 1
+        && data.trainerName.size() <= 24
+        && isValidTeam(data.team)
+        && data.level is int
+        && data.level >= 1
+        && data.level <= 50
+        && isNonNegNumber(data.xp)
+        && isNonNegNumber(data.stardust)
+        && isNonNegNumber(data.pokeCoins)
+        && isValidFriendCode(data.friendCode)
+        && isNonNegNumber(data.totalCaught)
+        && isNonNegNumber(data.totalBattlesWon)
+        && isNonNegNumber(data.totalRaidsWon)
+        && isNonNegNumber(data.totalStopsSpun)
+        && isNonNegNumber(data.distanceWalkedKm)
+        && data.buddyPokemonId is string
+        && data.buddyPokemonId.size() <= 128
+        && data.bag is map
+        && data.bag.size() <= 20
+        && data.candies is map
+        && data.candies.size() <= 260
+        && data.caughtSpeciesIds is list
+        && data.caughtSpeciesIds.size() <= 253
+        && (data.caughtSpeciesIds.size() == 0 || data.caughtSpeciesIds[0] is int)
+        && data.seenSpeciesIds is list
+        && data.seenSpeciesIds.size() <= 253
+        && (data.seenSpeciesIds.size() == 0 || data.seenSpeciesIds[0] is int)
+        && data.dailyQuests is list
+        && data.dailyQuests.size() <= 20
+        && (data.dailyQuests.size() == 0 || data.dailyQuests[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPublicTrainer(data, friendCode) {
+      return data.keys().hasAll(['uid', 'trainerName', 'team', 'level', 'friendCode', 'totalCaught', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'trainerName', 'team', 'level', 'friendCode', 'totalCaught', 'updatedAt'])
+        && data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.trainerName is string
+        && data.trainerName.size() >= 1
+        && data.trainerName.size() <= 24
+        && isValidTeam(data.team)
+        && data.level is int
+        && data.level >= 1
+        && data.level <= 50
+        && data.friendCode == friendCode
+        && isValidFriendCode(data.friendCode)
+        && isNonNegNumber(data.totalCaught)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPokemon(data, pokemonId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'speciesId', 'nickname', 'cp', 'hp', 'maxHp', 'level',
+          'ivAtk', 'ivDef', 'ivSta', 'fastMoveId', 'chargedMoveId', 'isShiny',
+          'isFavorite', 'caughtBiome', 'caughtAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'speciesId', 'nickname', 'cp', 'hp', 'maxHp', 'level',
+          'ivAtk', 'ivDef', 'ivSta', 'fastMoveId', 'chargedMoveId', 'isShiny',
+          'isFavorite', 'caughtBiome', 'caughtAt', 'updatedAt'
+        ])
+        && data.id == pokemonId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidSpeciesId(data.speciesId)
+        && data.nickname is string
+        && data.nickname.size() <= 24
+        && data.cp is int
+        && data.cp >= 10
+        && data.cp <= 6000
+        && data.hp is int
+        && data.hp >= 0
+        && data.maxHp is int
+        && data.maxHp >= 10
+        && data.maxHp <= 600
+        && data.hp <= data.maxHp
+        && data.level is int
+        && data.level >= 1
+        && data.level <= 40
+        && data.ivAtk is int && data.ivAtk >= 0 && data.ivAtk <= 15
+        && data.ivDef is int && data.ivDef >= 0 && data.ivDef <= 15
+        && data.ivSta is int && data.ivSta >= 0 && data.ivSta <= 15
+        && data.fastMoveId is string && data.fastMoveId.size() >= 1 && data.fastMoveId.size() <= 40
+        && data.chargedMoveId is string && data.chargedMoveId.size() >= 1 && data.chargedMoveId.size() <= 40
+        && data.isShiny is bool
+        && data.isFavorite is bool
+        && data.caughtBiome is string && data.caughtBiome.size() >= 1 && data.caughtBiome.size() <= 32
+        && data.caughtAt is int && data.caughtAt > 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFriend(data, friendUid) {
+      return data.keys().hasAll([
+          'ownerUid', 'friendUid', 'trainerName', 'friendCode', 'team',
+          'level', 'friendshipLevel', 'addedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerUid', 'friendUid', 'trainerName', 'friendCode', 'team',
+          'level', 'friendshipLevel', 'addedAt', 'updatedAt'
+        ])
+        && data.ownerUid is string
+        && data.ownerUid == request.auth.uid
+        && isValidId(data.ownerUid)
+        && data.friendUid == friendUid
+        && isValidId(data.friendUid)
+        && data.friendUid != request.auth.uid
+        && data.trainerName is string
+        && data.trainerName.size() >= 1
+        && data.trainerName.size() <= 24
+        && isValidFriendCode(data.friendCode)
+        && isValidTeam(data.team)
+        && data.level is int && data.level >= 1 && data.level <= 50
+        && data.friendshipLevel is int && data.friendshipLevel >= 1 && data.friendshipLevel <= 4
+        && data.addedAt is int && data.addedAt > 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidGymClaim(data, gymId) {
+      return data.keys().hasAll([
+          'gymId', 'gymName', 'team', 'leaderUid', 'leaderName',
+          'defenderSpeciesId', 'defenderCp', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'gymId', 'gymName', 'team', 'leaderUid', 'leaderName',
+          'defenderSpeciesId', 'defenderCp', 'updatedAt'
+        ])
+        && data.gymId == gymId
+        && isValidId(data.gymId)
+        && data.gymName is string && data.gymName.size() >= 1 && data.gymName.size() <= 64
+        && isValidTeam(data.team)
+        && data.leaderUid is string && data.leaderUid == request.auth.uid && isValidId(data.leaderUid)
+        && data.leaderName is string && data.leaderName.size() >= 1 && data.leaderName.size() <= 24
+        && isValidSpeciesId(data.defenderSpeciesId)
+        && data.defenderCp is int && data.defenderCp >= 10 && data.defenderCp <= 6000
+        && data.updatedAt == request.time;
+    }
+
+    // --- Collection 1: Private Trainer Profiles (Owner-Only PII Isolation) ---
+    match /trainers/{trainerId} {
+      allow get: if isVerified() && isValidId(trainerId) && trainerId == request.auth.uid;
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(trainerId)
+        && trainerId == request.auth.uid
+        && isValidTrainer(incoming(), trainerId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerified()
+        && isValidId(trainerId)
+        && trainerId == request.auth.uid
+        && isValidTrainer(incoming(), trainerId)
+        && incoming().uid == existing().uid
+        && incoming().friendCode == existing().friendCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'trainerName', 'team', 'level', 'xp', 'stardust', 'pokeCoins',
+          'totalCaught', 'totalBattlesWon', 'totalRaidsWon',
+          'totalStopsSpun', 'distanceWalkedKm', 'buddyPokemonId', 'bag',
+          'candies', 'caughtSpeciesIds', 'seenSpeciesIds', 'dailyQuests',
+          'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // --- Subcollection 1A: Trainer's Caught Gen 1 & Gen 2 Pokémon ---
+      match /pokemon/{pokemonId} {
+        allow get: if isVerified()
+          && isValidId(trainerId)
+          && isValidId(pokemonId)
+          && trainerId == request.auth.uid
+          && existing().ownerId == request.auth.uid;
+        allow list: if isVerified()
+          && trainerId == request.auth.uid
+          && existing().ownerId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(trainerId)
+          && isValidId(pokemonId)
+          && trainerId == request.auth.uid
+          && isValidPokemon(incoming(), pokemonId)
+          && exists(/databases/$(database)/documents/trainers/$(trainerId));
+        allow update: if isVerified()
+          && isValidId(trainerId)
+          && isValidId(pokemonId)
+          && trainerId == request.auth.uid
+          && isValidPokemon(incoming(), pokemonId)
+          && existing().ownerId == request.auth.uid
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().caughtAt == existing().caughtAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'speciesId', 'nickname', 'cp', 'hp', 'maxHp', 'level',
+            'fastMoveId', 'chargedMoveId', 'isFavorite', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/trainers/$(trainerId));
+        allow delete: if isVerified()
+          && isValidId(trainerId)
+          && isValidId(pokemonId)
+          && trainerId == request.auth.uid
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/trainers/$(trainerId));
+      }
+
+      // --- Subcollection 1B: Trainer's Friends ---
+      match /friends/{friendUid} {
+        allow get: if isVerified()
+          && isValidId(trainerId)
+          && isValidId(friendUid)
+          && trainerId == request.auth.uid
+          && existing().ownerUid == request.auth.uid;
+        allow list: if isVerified()
+          && trainerId == request.auth.uid
+          && existing().ownerUid == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(trainerId)
+          && isValidId(friendUid)
+          && trainerId == request.auth.uid
+          && friendUid != request.auth.uid
+          && isValidFriend(incoming(), friendUid)
+          && exists(/databases/$(database)/documents/trainers/$(trainerId));
+        allow update: if isVerified()
+          && isValidId(trainerId)
+          && isValidId(friendUid)
+          && trainerId == request.auth.uid
+          && isValidFriend(incoming(), friendUid)
+          && existing().ownerUid == request.auth.uid
+          && incoming().ownerUid == existing().ownerUid
+          && incoming().friendUid == existing().friendUid
+          && incoming().addedAt == existing().addedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'trainerName', 'team', 'level', 'friendshipLevel', 'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/trainers/$(trainerId));
+        allow delete: if isVerified()
+          && isValidId(trainerId)
+          && isValidId(friendUid)
+          && trainerId == request.auth.uid
+          && existing().ownerUid == request.auth.uid
+          && exists(/databases/$(database)/documents/trainers/$(trainerId));
+      }
+    }
+
+    // --- Collection 2: PII-Free Public Trainer Cards (Direct Friend Code Lookup Only) ---
+    match /publicTrainers/{friendCode} {
+      allow get: if isVerified() && isValidFriendCode(friendCode);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidFriendCode(friendCode)
+        && isValidPublicTrainer(incoming(), friendCode);
+      allow update: if isVerified()
+        && isValidFriendCode(friendCode)
+        && isValidPublicTrainer(incoming(), friendCode)
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().friendCode == existing().friendCode
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'trainerName', 'team', 'level', 'totalCaught', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // --- Collection 3: Shared Gym Ownership Claims ---
+    match /gymClaims/{gymId} {
+      allow get: if isVerified() && isValidId(gymId);
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(gymId)
+        && isValidGymClaim(incoming(), gymId);
+      allow update: if isVerified()
+        && isValidId(gymId)
+        && isValidGymClaim(incoming(), gymId)
+        && incoming().gymId == existing().gymId
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'gymName', 'team', 'leaderUid', 'leaderName',
+          'defenderSpeciesId', 'defenderCp', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+  }
+}

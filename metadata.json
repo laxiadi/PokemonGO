@@ -1,0 +1,6 @@
+{
+  "name": "Kanto GO — 151 Edition",
+  "description": "משחק מובייל בסגנון Pokémon GO הכולל את 151 הפוקימונים המקוריים של דור 1, מפת GPS אמיתית, תפיסה וקרבות בתלת-ממד, פוקידע מלא ו-Raids מרובי משתתפים.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
