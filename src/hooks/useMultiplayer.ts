@@ -5,6 +5,7 @@ import type {
   LiveRaidRoomState,
   PvPPlayerState,
 } from '../types/game';
+import { isStaticHost } from '../utils/staticHost';
 
 export interface RaidBossAttackEvent {
   raidId: string;
@@ -27,6 +28,10 @@ export function useMultiplayer() {
 
     const connect = () => {
       if (closed) return;
+      if (isStaticHost()) {
+        setConnected(false);
+        return;
+      }
       const proto = window.location.protocol === 'https:' ? 'wss' : 'ws';
       const url = `${proto}://${window.location.host}/ws`;
       const ws = new WebSocket(url);

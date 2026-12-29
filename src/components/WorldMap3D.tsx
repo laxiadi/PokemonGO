@@ -12,6 +12,8 @@ import {
 } from '../three/WorldEntitiesBuilder';
 import { haversineMeters } from '../utils/gameMath';
 import { haptics } from '../utils/haptics';
+import { buildProceduralFallback } from '../utils/proceduralMap';
+import { isStaticHost } from '../utils/staticHost';
 import type { AppLanguage, GymData, PokeStopData, TeamId, WildSpawn } from '../types/game';
 
 interface MapFeaturePayload {
@@ -377,7 +379,8 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     return () => clearInterval(id);
   }, []);
 
-  // Fetch real OSM roads, buildings, parks, and water from our server proxy around GPS
+  // Fetch real OSM roads, buildings, parks, and water from our server proxy around GPS.
+  // On the static GitHub Pages build there is no server.ts, so use local procedural terrain.
   const lastFetchedSectorRef = useRef<string>('');
   useEffect(() => {
     const sectorLat = Math.round(playerLat * 500) / 500;
@@ -386,19 +389,28 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     if (sectorKey === lastFetchedSectorRef.current) return;
     lastFetchedSectorRef.current = sectorKey;
 
+    const applyFeatures = (data: MapFeaturePayload) => {
+      originRef.current = { lat: data.originLat, lng: data.originLng };
+      setMapFeatures(data);
+      featuresVersionRef.current += 1;
+      entitiesVersionRef.current += 1;
+    };
+
+    if (isStaticHost()) {
+      applyFeatures(buildProceduralFallback(sectorLat, sectorLng));
+      return;
+    }
+
     let cancelled = false;
-    fetch(`/api/map-features?lat=${encodeURIComponent(playerLat)}&lng=${encodeURIComponent(playerLng)}`)
+    const apiUrl = `${import.meta.env.BASE_URL}api/map-features?lat=${encodeURIComponent(playerLat)}&lng=${encodeURIComponent(playerLng)}`;
+    fetch(apiUrl)
       .then((r) => (r.ok ? r.json() : null))
       .then((data: MapFeaturePayload | null) => {
-        if (!cancelled && data) {
-          originRef.current = { lat: data.originLat, lng: data.originLng };
-          setMapFeatures(data);
-          featuresVersionRef.current += 1;
-          entitiesVersionRef.current += 1;
-        }
+        if (cancelled) return;
+        applyFeatures(data ?? buildProceduralFallback(sectorLat, sectorLng));
       })
       .catch(() => {
-        // Keep current rendered terrain on transient error
+        if (!cancelled) applyFeatures(buildProceduralFallback(sectorLat, sectorLng));
       });
 
     return () => {

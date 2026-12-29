@@ -6,7 +6,9 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const pagesBase = process.env.GITHUB_PAGES === 'true' ? '/PokemonGO/' : '/';
   return {
+    base: pagesBase,
     plugins: [
       react(),
       tailwindcss(),
@@ -14,7 +16,7 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'pwa-192x192.png', 'pwa-512x512.png', 'pwa-maskable-512x512.png'],
         manifest: {
-          id: '/',
+          id: pagesBase,
           name: 'Kanto GO — 151 Edition',
           short_name: 'Kanto GO',
           description: 'משחק מובייל בסגנון Pokémon GO עם 151 הפוקימונים המקוריים של דור 1, מפת GPS אמיתית, תפיסה וקרבות בתלת-ממד ו-Raids מרובי משתתפים.',
@@ -22,23 +24,23 @@ export default defineConfig(() => {
           background_color: '#0f172a',
           display: 'standalone',
           orientation: 'portrait',
-          start_url: '/',
-          scope: '/',
+          start_url: pagesBase,
+          scope: pagesBase,
           icons: [
             {
-              src: '/pwa-192x192.png',
+              src: `${pagesBase}pwa-192x192.png`,
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-512x512.png',
+              src: `${pagesBase}pwa-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'any',
             },
             {
-              src: '/pwa-maskable-512x512.png',
+              src: `${pagesBase}pwa-maskable-512x512.png`,
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
