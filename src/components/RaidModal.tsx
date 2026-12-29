@@ -7,6 +7,7 @@ import { calculateDamage } from '../utils/gameMath';
 import { haptics } from '../utils/haptics';
 import { soundFx } from '../utils/soundFx';
 import { PokemonPortrait } from './PokemonPortrait';
+import { isStaticHost } from '../utils/staticHost';
 import { ThreePokemonStage, type AttackVfxTrigger } from './ThreePokemonStage';
 import type { RaidBossAttackEvent } from '../hooks/useMultiplayer';
 import type {
@@ -404,7 +405,9 @@ export const RaidModal: React.FC<RaidModalProps> = ({
                 <Users className="w-5 h-5" />
                 <span>
                   {!wsConnected
-                    ? lang === 'he' ? 'מתחבר לשרת מרובה משתתפים...' : 'Connecting to Multiplayer...'
+                    ? isStaticHost()
+                      ? lang === 'he' ? 'Raid חי זמין כשמריצים את שרת המשחק' : 'Live raids need the game server'
+                      : lang === 'he' ? 'מתחבר לשרת מרובה משתתפים...' : 'Connecting to Multiplayer...'
                     : lang === 'he'
                       ? 'הצטרף ללובי ה-Raid (1 כרטיס)'
                       : 'Join Multiplayer Raid Lobby (1 Pass)'}

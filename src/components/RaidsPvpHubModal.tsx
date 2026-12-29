@@ -4,6 +4,7 @@ import { getSpecies } from '../data/pokemon151';
 import { PokemonPortrait } from './PokemonPortrait';
 import type { AppLanguage, GymData, RaidEncounterData } from '../types/game';
 import type { SoloBattleTarget } from './BattleArena';
+import { isStaticHost } from '../utils/staticHost';
 
 interface RaidsPvpHubModalProps {
   gyms: GymData[];
@@ -117,7 +118,11 @@ export const RaidsPvpHubModal: React.FC<RaidsPvpHubModalProps> = ({
           <div className="text-xs text-slate-400">
             {wsConnected
               ? lang === 'he' ? 'שרת Multiplayer מחובר בזמן אמת' : 'Live Multiplayer Server Connected'
-              : lang === 'he' ? 'מתחבר לשרת...' : 'Connecting to server...'}
+              : isStaticHost()
+                ? lang === 'he'
+                  ? 'ריידים ו-PvP חיים זמינים כשמריצים את שרת המשחק'
+                  : 'Live raids and PvP need the game server'
+                : lang === 'he' ? 'מתחבר לשרת...' : 'Connecting to server...'}
           </div>
         </div>
         <button
