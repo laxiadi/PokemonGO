@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
   Backpack,
   BookOpen,
   Cloud,
@@ -25,20 +26,28 @@ import { PokeStopModal } from './components/PokeStopModal';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { RaidModal } from './components/RaidModal';
 import { RaidsPvpHubModal } from './components/RaidsPvpHubModal';
+import { TradeModal } from './components/TradeModal';
 import { TrainerProfileModal } from './components/TrainerProfileModal';
 import { WorldMap3D } from './components/WorldMap3D';
 import { getSpecies } from './data/pokemon151';
 import { useGeolocation } from './hooks/useGeolocation';
 import { useMultiplayer } from './hooks/useMultiplayer';
 import { useTrainerCloud } from './hooks/useTrainerCloud';
+import { formatAuthError } from './lib/firebase';
 import {
   BIOME_LABELS,
   HUNDO_MIMIKYU_FINALE_ID,
   HUNDO_MIMIKYU_TASK_IDS,
   SHINY_CELEBI_FINALE_ID,
   SHINY_CELEBI_TASK_IDS,
+  SHINY_GIRATINA_FINALE_ID,
+  SHINY_GIRATINA_TASK_IDS,
   SHINY_MEW_FINALE_ID,
   SHINY_MEW_TASK_IDS,
+  SHINY_RAYQUAZA_FINALE_ID,
+  SHINY_RAYQUAZA_TASK_IDS,
+  SHINY_RESHIRAM_FINALE_ID,
+  SHINY_RESHIRAM_TASK_IDS,
   applyXp,
   calculateCp,
   calculateMaxHp,
@@ -57,6 +66,7 @@ import type {
   BallType,
   BerryType,
   DailyQuest,
+  FriendRecord,
   GymData,
   OwnedPokemon,
   PokeStopData,
@@ -74,6 +84,7 @@ type ActiveOverlay =
   | 'pokemon'
   | 'bag'
   | 'raids_pvp'
+  | 'trade'
   | 'profile';
 
 const TEAM_COLORS: Record<TeamId, string> = {
@@ -93,6 +104,7 @@ export default function App() {
   const [overlay, setOverlay] = useState<ActiveOverlay>(null);
   const [storageInitialPokemonId, setStorageInitialPokemonId] = useState<string | null>(null);
   const [profileInitialTab, setProfileInitialTab] = useState<'profile' | 'quests' | 'friends' | 'settings'>('profile');
+  const [tradeTargetFriend, setTradeTargetFriend] = useState<FriendRecord | null>(null);
   const [selectedStop, setSelectedStop] = useState<PokeStopData | null>(null);
   const [selectedGym, setSelectedGym] = useState<GymData | null>(null);
   const [activeCatch, setActiveCatch] = useState<{
@@ -114,6 +126,7 @@ export default function App() {
   const lastWorldCenterRef = useRef<{ lat: number; lng: number } | null>(null);
   const walkCandyAccumRef = useRef(0);
   const toastTimerRef = useRef<number | null>(null);
+  const appliedTradeIdsRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -124,6 +137,9 @@ export default function App() {
   // Cloud + Local Trainer State
   const {
     user,
+    authLoading,
+    authError,
+    setAuthError,
     cloudSyncing,
     profile,
     setProfile,
@@ -136,10 +152,27 @@ export default function App() {
     persistPokemonToCloud,
     deletePokemonFromCloud,
     addFriendByCode,
+    persistFriendFriendshipToCloud,
     claimGymInCloud,
   } = useTrainerCloud();
 
-  // Live Multiplayer (WebSockets for Co-op Raids & 3v3 PvP)
+  const handleSignInGoogle = useCallback(async () => {
+    try {
+      const cred = await signInWithGoogle();
+      setAuthError(null);
+      showToast(
+        lang === 'he'
+          ? `התחברת בהצלחה${cred.user.displayName ? ` (${cred.user.displayName})` : ''}! הנתונים מסונכרנים לענן.`
+          : `Signed in${cred.user.displayName ? ` as ${cred.user.displayName}` : ''}! Cloud sync active.`,
+      );
+    } catch (err) {
+      const friendly = formatAuthError(err, lang);
+      setAuthError(friendly);
+      showToast(friendly);
+    }
+  }, [lang, setAuthError, showToast, signInWithGoogle]);
+
+  // Live Multiplayer (WebSockets for Co-op Raids, 3v3 PvP & Friend Trading)
   const mp = useMultiplayer();
 
   // GPS Walking callback -> updates distance walked & Buddy Candy
@@ -221,13 +254,16 @@ export default function App() {
     return () => clearInterval(id);
   }, [coords.lat, coords.lng, profile.level]);
 
-  // Helper: advance Daily, 100% Mimikyu, Shiny Mew & Shiny Celebi Special Research Quests by type
+  // Helper: advance Daily and Special Research Quests by type
   const bumpQuest = (quests: DailyQuest[], type: DailyQuest['type'], amount = 1): DailyQuest[] => {
     const updated = quests.map((q) => {
       if (
         q.id === SHINY_MEW_FINALE_ID ||
         q.id === SHINY_CELEBI_FINALE_ID ||
-        q.id === HUNDO_MIMIKYU_FINALE_ID
+        q.id === HUNDO_MIMIKYU_FINALE_ID ||
+        q.id === SHINY_RAYQUAZA_FINALE_ID ||
+        q.id === SHINY_GIRATINA_FINALE_ID ||
+        q.id === SHINY_RESHIRAM_FINALE_ID
       ) {
         return q;
       }
@@ -236,7 +272,10 @@ export default function App() {
         (type === 'raid' &&
           (q.id === 'mew_shiny_battle' ||
             q.id === 'celebi_shiny_battle' ||
-            q.id === 'mimikyu_hundo_battle'));
+            q.id === 'mimikyu_hundo_battle' ||
+            q.id === 'rayquaza_shiny_battle' ||
+            q.id === 'giratina_shiny_battle' ||
+            q.id === 'reshiram_shiny_battle'));
       return matches && !q.claimed
         ? { ...q, progress: Math.min(q.target, q.progress + amount) }
         : q;
@@ -317,17 +356,49 @@ export default function App() {
       const isHundoMimikyuFinaleCatch = Boolean(
         activeCatch?.isSpecialResearch && caughtPkm.speciesId === 778,
       );
+      const isShinyRayquazaFinaleCatch = Boolean(
+        activeCatch?.isSpecialResearch && caughtPkm.speciesId === 384 && caughtPkm.isShiny,
+      );
+      const isShinyGiratinaFinaleCatch = Boolean(
+        activeCatch?.isSpecialResearch && caughtPkm.speciesId === 487 && caughtPkm.isShiny,
+      );
+      const isShinyReshiramFinaleCatch = Boolean(
+        activeCatch?.isSpecialResearch && caughtPkm.speciesId === 643 && caughtPkm.isShiny,
+      );
       const researchBonusXp =
-        isHundoMimikyuFinaleCatch || isShinyCelebiFinaleCatch ? 3500 : isShinyMewFinaleCatch ? 3000 : 0;
+        isShinyGiratinaFinaleCatch || isShinyReshiramFinaleCatch || isShinyRayquazaFinaleCatch
+          ? 4000
+          : isHundoMimikyuFinaleCatch || isShinyCelebiFinaleCatch
+            ? 3500
+            : isShinyMewFinaleCatch
+              ? 3000
+              : 0;
       const researchBonusDust =
-        isHundoMimikyuFinaleCatch || isShinyCelebiFinaleCatch ? 3500 : isShinyMewFinaleCatch ? 3000 : 0;
+        isShinyGiratinaFinaleCatch || isShinyReshiramFinaleCatch || isShinyRayquazaFinaleCatch
+          ? 4000
+          : isHundoMimikyuFinaleCatch || isShinyCelebiFinaleCatch
+            ? 3500
+            : isShinyMewFinaleCatch
+              ? 3000
+              : 0;
       const researchBonusCoins =
-        isHundoMimikyuFinaleCatch || isShinyCelebiFinaleCatch || isShinyMewFinaleCatch ? 100 : 0;
-      const researchBonusCandy = isHundoMimikyuFinaleCatch
-        ? 25
-        : isShinyCelebiFinaleCatch || isShinyMewFinaleCatch
-          ? 20
+        isShinyGiratinaFinaleCatch ||
+        isShinyReshiramFinaleCatch ||
+        isShinyRayquazaFinaleCatch ||
+        isHundoMimikyuFinaleCatch ||
+        isShinyCelebiFinaleCatch ||
+        isShinyMewFinaleCatch
+          ? 100
           : 0;
+      const researchBonusCandy =
+        isShinyGiratinaFinaleCatch ||
+        isShinyReshiramFinaleCatch ||
+        isShinyRayquazaFinaleCatch ||
+        isHundoMimikyuFinaleCatch
+          ? 25
+          : isShinyCelebiFinaleCatch || isShinyMewFinaleCatch
+            ? 20
+            : 0;
 
       if (activeCatch && !activeCatch.isRaidBonus && !activeCatch.isSpecialResearch) {
         const caughtSpawnId = activeCatch.spawn.spawnId;
@@ -358,10 +429,40 @@ export default function App() {
           if (isHundoMimikyuFinaleCatch && q.id === HUNDO_MIMIKYU_FINALE_ID) {
             return { ...q, progress: q.target, claimed: true };
           }
+          if (isShinyRayquazaFinaleCatch && q.id === SHINY_RAYQUAZA_FINALE_ID) {
+            return { ...q, progress: q.target, claimed: true };
+          }
+          if (isShinyGiratinaFinaleCatch && q.id === SHINY_GIRATINA_FINALE_ID) {
+            return { ...q, progress: q.target, claimed: true };
+          }
+          if (isShinyReshiramFinaleCatch && q.id === SHINY_RESHIRAM_FINALE_ID) {
+            return { ...q, progress: q.target, claimed: true };
+          }
           return q;
         });
 
-        if (isHundoMimikyuFinaleCatch) {
+        if (isShinyGiratinaFinaleCatch) {
+          soundFx.playShinySparkle();
+          showToast(
+            lang === 'he'
+              ? '✨ אגדי דור 4! תפסת את Giratina שייני (#487)! +4,000 XP · +100 מטבעות · +25 ממתקי Giratina!'
+              : '✨ Gen 4 Legendary! Caught Shiny Giratina (#487)! +4,000 XP · +100 Coins · +25 Giratina Candy!',
+          );
+        } else if (isShinyReshiramFinaleCatch) {
+          soundFx.playShinySparkle();
+          showToast(
+            lang === 'he'
+              ? '✨ אגדי דור 5! תפסת את Reshiram שייני (#643)! +4,000 XP · +100 מטבעות · +25 ממתקי Reshiram!'
+              : '✨ Gen 5 Legendary! Caught Shiny Reshiram (#643)! +4,000 XP · +100 Coins · +25 Reshiram Candy!',
+          );
+        } else if (isShinyRayquazaFinaleCatch) {
+          soundFx.playShinySparkle();
+          showToast(
+            lang === 'he'
+              ? '✨ אגדי! תפסת את Rayquaza שייני (#384)! +4,000 XP · +100 מטבעות · +25 ממתקי Rayquaza!'
+              : '✨ Legendary! Caught Shiny Rayquaza (#384)! +4,000 XP · +100 Coins · +25 Rayquaza Candy!',
+          );
+        } else if (isHundoMimikyuFinaleCatch) {
           soundFx.playShinySparkle();
           showToast(
             lang === 'he'
@@ -528,19 +629,24 @@ export default function App() {
     [setProfile],
   );
 
-  // --- Multiplayer Raid Handlers ---
-  const handleJoinActiveRaid = useCallback(() => {
-    if (!activeRaid) return;
+  const handleConsumeRaidPass = useCallback((): boolean => {
     if (profile.bag.raidPass < 1) {
       showToast(lang === 'he' ? 'אין לך כרטיסי Raid! רכוש בחנות הפריטים.' : 'Out of Raid Passes! Grab one in the Shop.');
-      return;
+      return false;
     }
-    const lead = battleRoster[0];
     setProfile((prev) => ({
       ...prev,
       bag: { ...prev.bag, raidPass: Math.max(0, prev.bag.raidPass - 1) },
       updatedAt: Date.now(),
     }));
+    return true;
+  }, [lang, profile.bag.raidPass, setProfile, showToast]);
+
+  // --- Multiplayer Raid Handlers ---
+  const handleJoinActiveRaid = useCallback((selectedParty?: OwnedPokemon[]) => {
+    if (!activeRaid) return;
+    if (!handleConsumeRaidPass()) return;
+    const lead = selectedParty?.[0] ?? battleRoster[0];
     mp.joinRaid({
       raidId: activeRaid.raidId,
       gymName: activeRaid.gymName,
@@ -559,7 +665,7 @@ export default function App() {
         ready: true,
       },
     });
-  }, [activeRaid, battleRoster, lang, mp, profile.bag.raidPass, profile.team, profile.trainerName, profile.uid, setProfile, showToast]);
+  }, [activeRaid, battleRoster, handleConsumeRaidPass, mp, profile.team, profile.trainerName, profile.uid]);
 
   const handleRaidVictoryBonusCatch = useCallback(
     (bossSpeciesId: number, _bossCp: number, isExMewtwo: boolean) => {
@@ -568,11 +674,15 @@ export default function App() {
 
       const sp = getSpecies(bossSpeciesId);
       const isArmoredMewtwo = bossSpeciesId === 1500;
-      const isPremiumRaid = isExMewtwo || isArmoredMewtwo;
+      const isEntei = bossSpeciesId === 244;
+      const isMew = bossSpeciesId === 151;
+      const isRayquaza = bossSpeciesId === 384;
+      const isMimikyu = bossSpeciesId === 778;
+      const isPremiumRaid = isExMewtwo || isArmoredMewtwo || isEntei || isMew || isRayquaza || isMimikyu;
       // Authentic Pokémon GO Raid Catch Rules:
-      // Armored Mewtwo is always Level 20, IV floor 10/10/10 (CP 1,740–1,821), shiny-locked!
-      const level = isArmoredMewtwo ? 20 : isExMewtwo ? 25 : 20;
-      const ivFloor = isArmoredMewtwo ? 10 : 11;
+      // Mimikyu (Lv.20, IV 10..15, Boosted 25% Shiny!), Rayquaza/Entei/Mew (Lv.20, IV 10..15, 20% Shiny!), Armored Mewtwo (Lv.20, IV 10..15, shiny-locked)
+      const level = isArmoredMewtwo || isEntei || isMew || isRayquaza || isMimikyu ? 20 : isExMewtwo ? 25 : 20;
+      const ivFloor = isArmoredMewtwo || isEntei || isMew || isRayquaza || isMimikyu ? 10 : 11;
       const ivSpan = 16 - ivFloor;
       const ivAtk = ivFloor + Math.floor(Math.random() * ivSpan);
       const ivDef = ivFloor + Math.floor(Math.random() * ivSpan);
@@ -605,7 +715,7 @@ export default function App() {
         ivAtk,
         ivDef,
         ivSta,
-        isShiny: isArmoredMewtwo ? false : Math.random() < 0.2,
+        isShiny: isArmoredMewtwo ? false : isMimikyu ? Math.random() < 0.25 : Math.random() < 0.2,
         biome: currentBiome,
         expiresAt: Date.now() + 10 * 60_000,
       };
@@ -963,14 +1073,257 @@ export default function App() {
     });
   }, [coords.lat, coords.lng, setProfile]);
 
+  // --- Launch Guaranteed Shiny Rayquaza (#384 — Hoenn Gen 3 Legendary) Special Research Encounter ---
+  const handleStartShinyRayquazaEncounter = useCallback(() => {
+    const raySpecies = getSpecies(384);
+    const level = 20;
+    const ivAtk = 12 + Math.floor(Math.random() * 4);
+    const ivDef = 12 + Math.floor(Math.random() * 4);
+    const ivSta = 12 + Math.floor(Math.random() * 4);
+    const shinyRaySpawn: WildSpawn = {
+      spawnId: `special_research_shiny_rayquaza_${Date.now()}`,
+      speciesId: 384,
+      lat: coords.lat,
+      lng: coords.lng,
+      cp: calculateCp(raySpecies, level, ivAtk, ivDef, ivSta),
+      level,
+      ivAtk,
+      ivDef,
+      ivSta,
+      isShiny: true,
+      biome: 'mountain',
+      expiresAt: Date.now() + 30 * 60_000,
+    };
+
+    soundFx.playShinySparkle();
+    soundFx.playPokemonCry(384);
+    setProfile((prev) =>
+      prev.seenSpeciesIds.includes(384)
+        ? prev
+        : { ...prev, seenSpeciesIds: [...prev.seenSpeciesIds, 384], updatedAt: Date.now() },
+    );
+    setOverlay(null);
+    setActiveCatch({
+      spawn: shinyRaySpawn,
+      isRaidBonus: false,
+      isSpecialResearch: true,
+      hpRatio: 1,
+    });
+  }, [coords.lat, coords.lng, setProfile]);
+
+  // --- Launch Guaranteed Shiny Giratina (#487 — Sinnoh Gen 4 Legendary) Special Research Encounter ---
+  const handleStartShinyGiratinaEncounter = useCallback(() => {
+    const giratinaSpecies = getSpecies(487);
+    const level = 20;
+    const ivAtk = 12 + Math.floor(Math.random() * 4);
+    const ivDef = 12 + Math.floor(Math.random() * 4);
+    const ivSta = 12 + Math.floor(Math.random() * 4);
+    const shinyGiratinaSpawn: WildSpawn = {
+      spawnId: `special_research_shiny_giratina_${Date.now()}`,
+      speciesId: 487,
+      lat: coords.lat,
+      lng: coords.lng,
+      cp: calculateCp(giratinaSpecies, level, ivAtk, ivDef, ivSta),
+      level,
+      ivAtk,
+      ivDef,
+      ivSta,
+      isShiny: true,
+      biome: 'night',
+      expiresAt: Date.now() + 30 * 60_000,
+    };
+
+    soundFx.playShinySparkle();
+    soundFx.playPokemonCry(487);
+    setProfile((prev) =>
+      prev.seenSpeciesIds.includes(487)
+        ? prev
+        : { ...prev, seenSpeciesIds: [...prev.seenSpeciesIds, 487], updatedAt: Date.now() },
+    );
+    setOverlay(null);
+    setActiveCatch({
+      spawn: shinyGiratinaSpawn,
+      isRaidBonus: false,
+      isSpecialResearch: true,
+      hpRatio: 1,
+    });
+  }, [coords.lat, coords.lng, setProfile]);
+
+  // --- Launch Guaranteed Shiny Reshiram (#643 — Unova Gen 5 Legendary) Special Research Encounter ---
+  const handleStartShinyReshiramEncounter = useCallback(() => {
+    const reshiramSpecies = getSpecies(643);
+    const level = 20;
+    const ivAtk = 12 + Math.floor(Math.random() * 4);
+    const ivDef = 12 + Math.floor(Math.random() * 4);
+    const ivSta = 12 + Math.floor(Math.random() * 4);
+    const shinyReshiramSpawn: WildSpawn = {
+      spawnId: `special_research_shiny_reshiram_${Date.now()}`,
+      speciesId: 643,
+      lat: coords.lat,
+      lng: coords.lng,
+      cp: calculateCp(reshiramSpecies, level, ivAtk, ivDef, ivSta),
+      level,
+      ivAtk,
+      ivDef,
+      ivSta,
+      isShiny: true,
+      biome: 'mountain',
+      expiresAt: Date.now() + 30 * 60_000,
+    };
+
+    soundFx.playShinySparkle();
+    soundFx.playPokemonCry(643);
+    setProfile((prev) =>
+      prev.seenSpeciesIds.includes(643)
+        ? prev
+        : { ...prev, seenSpeciesIds: [...prev.seenSpeciesIds, 643], updatedAt: Date.now() },
+    );
+    setOverlay(null);
+    setActiveCatch({
+      spawn: shinyReshiramSpawn,
+      isRaidBonus: false,
+      isSpecialResearch: true,
+      hpRatio: 1,
+    });
+  }, [coords.lat, coords.lng, setProfile]);
+
+  // --- Apply Completed Server-Authoritative Friend Trade (Idempotent) ---
+  useEffect(() => {
+    const room = mp.tradeRoom;
+    const result = room?.result;
+    if (!room || room.status !== 'completed' || !result) return;
+    if (appliedTradeIdsRef.current.has(result.tradeId)) return;
+
+    const receivedRaw = result.receivedByUid[profile.uid];
+    const sentId = result.sentIdByUid[profile.uid];
+    if (!receivedRaw || !sentId) return;
+
+    appliedTradeIdsRef.current.add(result.tradeId);
+
+    const sp = getSpecies(receivedRaw.speciesId);
+    const newMaxHp = calculateMaxHp(sp, receivedRaw.level, receivedRaw.ivSta);
+    const newCp = calculateCp(
+      sp,
+      receivedRaw.level,
+      receivedRaw.ivAtk,
+      receivedRaw.ivDef,
+      receivedRaw.ivSta,
+    );
+    const receivedPkm: OwnedPokemon = {
+      id: receivedRaw.id,
+      ownerId: profile.uid,
+      speciesId: receivedRaw.speciesId,
+      nickname: receivedRaw.nickname,
+      cp: newCp,
+      hp: newMaxHp,
+      maxHp: newMaxHp,
+      level: receivedRaw.level,
+      ivAtk: receivedRaw.ivAtk,
+      ivDef: receivedRaw.ivDef,
+      ivSta: receivedRaw.ivSta,
+      fastMoveId: receivedRaw.fastMoveId || sp.fastMoveId,
+      chargedMoveId: receivedRaw.chargedMoveId || sp.chargedMoveId,
+      isShiny: receivedRaw.isShiny,
+      isFavorite: false,
+      caughtBiome: receivedRaw.caughtBiome,
+      caughtAt: result.completedAt,
+      updatedAt: result.completedAt,
+    };
+
+    setPokemonList((prev) => [receivedPkm, ...prev.filter((p) => p.id !== sentId)]);
+    if (user) {
+      deletePokemonFromCloud(user.uid, sentId).catch(() => {});
+      persistPokemonToCloud(user.uid, receivedPkm).catch(() => {});
+    }
+
+    const sentSpeciesId = result.sentSpeciesByUid[profile.uid] ?? receivedPkm.speciesId;
+    const candyFamilyKey = String(getSpecies(sentSpeciesId).candyFamilyId);
+    setProfile((prev) => {
+      const { level, xp } = applyXp(prev.level, prev.xp, 250);
+      const nextSeen = prev.seenSpeciesIds.includes(receivedPkm.speciesId)
+        ? prev.seenSpeciesIds
+        : [...prev.seenSpeciesIds, receivedPkm.speciesId];
+      const nextCaught = prev.caughtSpeciesIds.includes(receivedPkm.speciesId)
+        ? prev.caughtSpeciesIds
+        : [...prev.caughtSpeciesIds, receivedPkm.speciesId];
+      return {
+        ...prev,
+        level,
+        xp,
+        stardust: Math.max(0, prev.stardust - result.stardustCost),
+        candies: {
+          ...prev.candies,
+          [candyFamilyKey]: (prev.candies[candyFamilyKey] ?? 0) + result.bonusCandy,
+        },
+        buddyPokemonId: prev.buddyPokemonId === sentId ? null : prev.buddyPokemonId,
+        seenSpeciesIds: nextSeen,
+        caughtSpeciesIds: nextCaught,
+        updatedAt: Date.now(),
+      };
+    });
+
+    const partnerParticipant = room.participants.find((p) => p.uid !== profile.uid);
+    const matchedFriendUid = partnerParticipant?.uid ?? tradeTargetFriend?.friendUid ?? null;
+    if (matchedFriendUid) {
+      setFriends((prev) =>
+        prev.map((f) => {
+          if (f.friendUid !== matchedFriendUid) return f;
+          const updatedFriend: FriendRecord = {
+            ...f,
+            friendshipLevel: Math.min(4, f.friendshipLevel + 1),
+          };
+          if (user) {
+            persistFriendFriendshipToCloud(updatedFriend).catch(() => {});
+          }
+          return updatedFriend;
+        }),
+      );
+    }
+
+    haptics.success();
+    if (result.isLucky || receivedPkm.isShiny) {
+      soundFx.playShinySparkle();
+    } else {
+      soundFx.playCatchSuccess();
+    }
+    showToast(
+      result.isLucky
+        ? lang === 'he'
+          ? `✨ החלפת LUCKY! קיבלת ${sp.name} (CP ${newCp}) +${result.bonusCandy} ממתקים!`
+          : `✨ LUCKY TRADE! Received ${sp.name} (CP ${newCp}) +${result.bonusCandy} Candy!`
+        : lang === 'he'
+          ? `ההחלפה הושלמה! קיבלת ${sp.name} (CP ${newCp}) · +${result.bonusCandy} ממתקים · +250 XP!`
+          : `Trade complete! Received ${sp.name} (CP ${newCp}) · +${result.bonusCandy} Candy · +250 XP!`,
+    );
+  }, [
+    deletePokemonFromCloud,
+    lang,
+    mp.tradeRoom,
+    persistFriendFriendshipToCloud,
+    persistPokemonToCloud,
+    profile.uid,
+    setFriends,
+    setPokemonList,
+    setProfile,
+    showToast,
+    tradeTargetFriend,
+    user,
+  ]);
+
   const handleSendGift = useCallback(
     (friendUid: string) => {
       setFriends((prev) =>
-        prev.map((f) =>
-          f.friendUid === friendUid
-            ? { ...f, friendshipLevel: Math.min(4, f.friendshipLevel + 1) }
-            : f,
-        ),
+        prev.map((f) => {
+          if (f.friendUid !== friendUid) return f;
+          const updatedFriend: FriendRecord = {
+            ...f,
+            friendshipLevel: Math.min(4, f.friendshipLevel + 1),
+          };
+          if (user) {
+            persistFriendFriendshipToCloud(updatedFriend).catch(() => {});
+          }
+          return updatedFriend;
+        }),
       );
       setProfile((prev) => {
         const { level, xp } = applyXp(prev.level, prev.xp, 200);
@@ -978,7 +1331,7 @@ export default function App() {
       });
       showToast(lang === 'he' ? 'מתנה נשלחה לחבר! (+200 XP)' : 'Gift sent to friend! (+200 XP)');
     },
-    [lang, setFriends, setProfile, showToast],
+    [lang, persistFriendFriendshipToCloud, setFriends, setProfile, showToast, user],
   );
 
   const handleRefreshSpawns = useCallback(() => {
@@ -992,9 +1345,13 @@ export default function App() {
     );
   }, [biomeInfo.en, biomeInfo.he, coords.lat, coords.lng, lang, profile.level, showToast]);
 
-  const activeRaidCount = useMemo(() => gyms.filter((g) => Boolean(g.raid)).length + 2, [gyms]);
+  const activeRaidCount = useMemo(() => gyms.filter((g) => Boolean(g.raid)).length + 6, [gyms]);
   const featuredRaid = useMemo(
     () =>
+      gyms.find((g) => g.raid?.bossSpeciesId === 778 && g.raid.eggHatchesAt <= Date.now())?.raid ??
+      gyms.find((g) => g.raid?.bossSpeciesId === 384 && g.raid.eggHatchesAt <= Date.now())?.raid ??
+      gyms.find((g) => g.raid?.bossSpeciesId === 244 && g.raid.eggHatchesAt <= Date.now())?.raid ??
+      gyms.find((g) => g.raid?.bossSpeciesId === 151 && g.raid.eggHatchesAt <= Date.now())?.raid ??
       gyms.find((g) => g.raid?.bossSpeciesId === 1500 && g.raid.eggHatchesAt <= Date.now())?.raid ??
       gyms.find((g) => g.raid?.isExMewtwo)?.raid ??
       gyms.find((g) => Boolean(g.raid))?.raid ??
@@ -1043,6 +1400,42 @@ export default function App() {
     return { completed, total, ready, caught };
   }, [profile.dailyQuests]);
 
+  const shinyRayquazaStatus = useMemo(() => {
+    const tasks = profile.dailyQuests.filter((q) =>
+      (SHINY_RAYQUAZA_TASK_IDS as readonly string[]).includes(q.id),
+    );
+    const finale = profile.dailyQuests.find((q) => q.id === SHINY_RAYQUAZA_FINALE_ID);
+    const completed = tasks.filter((q) => q.progress >= q.target).length;
+    const total = tasks.length || 3;
+    const caught = Boolean(finale?.claimed);
+    const ready = !caught && completed >= total;
+    return { completed, total, ready, caught };
+  }, [profile.dailyQuests]);
+
+  const shinyGiratinaStatus = useMemo(() => {
+    const tasks = profile.dailyQuests.filter((q) =>
+      (SHINY_GIRATINA_TASK_IDS as readonly string[]).includes(q.id),
+    );
+    const finale = profile.dailyQuests.find((q) => q.id === SHINY_GIRATINA_FINALE_ID);
+    const completed = tasks.filter((q) => q.progress >= q.target).length;
+    const total = tasks.length || 3;
+    const caught = Boolean(finale?.claimed);
+    const ready = !caught && completed >= total;
+    return { completed, total, ready, caught };
+  }, [profile.dailyQuests]);
+
+  const shinyReshiramStatus = useMemo(() => {
+    const tasks = profile.dailyQuests.filter((q) =>
+      (SHINY_RESHIRAM_TASK_IDS as readonly string[]).includes(q.id),
+    );
+    const finale = profile.dailyQuests.find((q) => q.id === SHINY_RESHIRAM_FINALE_ID);
+    const completed = tasks.filter((q) => q.progress >= q.target).length;
+    const total = tasks.length || 3;
+    const caught = Boolean(finale?.claimed);
+    const ready = !caught && completed >= total;
+    return { completed, total, ready, caught };
+  }, [profile.dailyQuests]);
+
   const researchAlertCount = useMemo(() => {
     const claimableDaily = profile.dailyQuests.filter(
       (q) =>
@@ -1050,14 +1443,28 @@ export default function App() {
         q.progress >= q.target &&
         q.id !== SHINY_MEW_FINALE_ID &&
         q.id !== SHINY_CELEBI_FINALE_ID &&
-        q.id !== HUNDO_MIMIKYU_FINALE_ID,
+        q.id !== HUNDO_MIMIKYU_FINALE_ID &&
+        q.id !== SHINY_RAYQUAZA_FINALE_ID &&
+        q.id !== SHINY_GIRATINA_FINALE_ID &&
+        q.id !== SHINY_RESHIRAM_FINALE_ID,
     ).length;
     const readySpecial =
+      (shinyGiratinaStatus.ready ? 1 : 0) +
+      (shinyReshiramStatus.ready ? 1 : 0) +
+      (shinyRayquazaStatus.ready ? 1 : 0) +
       (hundoMimikyuStatus.ready ? 1 : 0) +
       (shinyCelebiStatus.ready ? 1 : 0) +
       (shinyMewStatus.ready ? 1 : 0);
     return claimableDaily + readySpecial;
-  }, [profile.dailyQuests, hundoMimikyuStatus.ready, shinyCelebiStatus.ready, shinyMewStatus.ready]);
+  }, [
+    profile.dailyQuests,
+    shinyGiratinaStatus.ready,
+    shinyReshiramStatus.ready,
+    shinyRayquazaStatus.ready,
+    hundoMimikyuStatus.ready,
+    shinyCelebiStatus.ready,
+    shinyMewStatus.ready,
+  ]);
 
   return (
     <div className="relative w-full h-[100dvh] overflow-hidden bg-[#7de67d] text-white select-none flex flex-col">
@@ -1104,6 +1511,7 @@ export default function App() {
           spunStopTimes={spunStopTimes}
           explorerMode={explorerMode}
           controlsEnabled={!overlay && !selectedStop && !selectedGym && !activeCatch && !soloBattle && !activeRaid}
+          paused={Boolean(overlay || activeCatch || soloBattle || activeRaid)}
           onStepExplorer={stepExplorer}
           onRequestGps={requestGps}
           onSelectSpawn={handleSelectWildSpawn}
@@ -1126,15 +1534,27 @@ export default function App() {
             <div className="text-start min-w-0">
               <div className="text-[11px] font-black text-slate-800 truncate flex items-center gap-1.5">
                 <span>
-                  {featuredRaid?.bossSpeciesId === 1500
+                  {featuredRaid?.bossSpeciesId === 778
                     ? lang === 'he'
-                      ? '★5 מיוטו משוריין'
-                      : '★5 Armored Mewtwo'
-                    : featuredRaid?.isExMewtwo
-                      ? 'EX Raid: Mewtwo'
-                      : lang === 'he'
-                        ? `${activeRaidCount} פשיטות Raid`
-                        : `${activeRaidCount} Active Raids`}
+                      ? '★4 מימקיו שייני · ראקוויזה · אנטיי'
+                      : '★4 Shiny Mimikyu · Rayquaza · Entei'
+                    : featuredRaid?.bossSpeciesId === 384 || featuredRaid?.bossSpeciesId === 244
+                      ? lang === 'he'
+                        ? '★5 ראקוויזה · אנטיי · מיו'
+                        : '★5 Rayquaza · Entei · Mew'
+                      : featuredRaid?.bossSpeciesId === 151
+                        ? lang === 'he'
+                          ? '★5 רייד מיו (Mew)'
+                          : '★5 Mew Mythical Raid'
+                        : featuredRaid?.bossSpeciesId === 1500
+                          ? lang === 'he'
+                            ? '★5 מיוטו משוריין'
+                            : '★5 Armored Mewtwo'
+                          : featuredRaid?.isExMewtwo
+                            ? 'EX Raid: Mewtwo'
+                            : lang === 'he'
+                              ? `${activeRaidCount} פשיטות Raid`
+                              : `${activeRaidCount} Active Raids`}
                 </span>
                 <span className="px-1.5 py-0.2 rounded-full bg-rose-500 text-[9px] font-mono-num text-white shrink-0">
                   {activeRaidCount}
@@ -1152,12 +1572,13 @@ export default function App() {
             {!user && (
               <button
                 type="button"
+                disabled={authLoading}
                 onClick={() => {
                   haptics.tap();
-                  signInWithGoogle().catch(() => {});
+                  handleSignInGoogle();
                 }}
                 title={lang === 'he' ? 'התחבר לשמירה בענן' : 'Cloud Sign-In'}
-                className="w-10 h-10 rounded-full bg-sky-500 text-white font-bold shadow-[0_4px_14px_rgba(15,23,42,0.22)] flex items-center justify-center border-2 border-white active:scale-90"
+                className="w-10 h-10 rounded-full bg-sky-500 text-white font-bold shadow-[0_4px_14px_rgba(15,23,42,0.22)] flex items-center justify-center border-2 border-white active:scale-90 disabled:opacity-60"
               >
                 <LogIn className="w-4 h-4" />
               </button>
@@ -1196,7 +1617,7 @@ export default function App() {
             setProfileInitialTab('quests');
             setOverlay('profile');
           }}
-          title={lang === 'he' ? 'מחקר מיוחד ומשימות (Mimikyu 100%, Celebi שייני, Mew שייני)' : 'Field & Special Research'}
+          title={lang === 'he' ? 'מחקר מיוחד ומשימות (Rayquaza שייני, Mimikyu 100%, Celebi שייני, Mew שייני)' : 'Field & Special Research'}
           aria-label={lang === 'he' ? 'מחקר ומשימות' : 'Research Quests'}
           className={`absolute right-3 bottom-[calc(env(safe-area-inset-bottom,0px)+5.5rem)] z-20 pointer-events-auto w-12 h-12 rounded-full border-2 border-white shadow-[0_6px_18px_rgba(15,23,42,0.28)] flex items-center justify-center active:scale-90 transition-transform ${
             researchAlertCount > 0
@@ -1469,7 +1890,7 @@ export default function App() {
             >
               <div className="flex items-center justify-between">
                 <h2 className="font-display text-lg font-bold text-white">
-                  {lang === 'he' ? 'תפריט Kanto & Johto GO (251)' : 'Kanto & Johto GO (251)'}
+                  {lang === 'he' ? 'תפריט דורות 1–5 + אלולה (737)' : 'Gen 1–5 & Alola Menu (737)'}
                 </h2>
                 <button
                   type="button"
@@ -1488,9 +1909,9 @@ export default function App() {
                 >
                   <BookOpen className="w-6 h-6 text-red-400 shrink-0" />
                   <div>
-                    <div className="text-xs font-bold">{lang === 'he' ? 'פוקידע 251' : 'Pokédex 251'}</div>
+                    <div className="text-xs font-bold">{lang === 'he' ? 'פוקידע 737' : 'Pokédex 737'}</div>
                     <div className="text-[10px] text-slate-400 font-mono-num">
-                      {profile.caughtSpeciesIds.length}/251 {lang === 'he' ? 'נתפסו' : 'caught'}
+                      {profile.caughtSpeciesIds.length}/737 {lang === 'he' ? 'נתפסו' : 'caught'}
                     </div>
                   </div>
                 </button>
@@ -1520,7 +1941,7 @@ export default function App() {
                   <Crown className="w-6 h-6 text-fuchsia-400 shrink-0" />
                   <div>
                     <div className="text-xs font-bold">{lang === 'he' ? 'Raids ו-PvP' : 'Raids & PvP'}</div>
-                    <div className="text-[10px] text-fuchsia-300">Mewtwo, Lugia & Ho-Oh</div>
+                    <div className="text-[10px] text-fuchsia-300">Mimikyu ✨, Solgaleo, Rayquaza & Mew</div>
                   </div>
                 </button>
 
@@ -1548,11 +1969,15 @@ export default function App() {
                   <div>
                     <div className="text-xs font-bold">{lang === 'he' ? 'משימות ופרופיל' : 'Quests & Profile'}</div>
                     <div className="text-[10px] text-pink-300">
-                      {!shinyCelebiStatus.caught
-                        ? lang === 'he' ? `✨ Celebi שייני (${shinyCelebiStatus.completed}/${shinyCelebiStatus.total})` : `✨ Shiny Celebi (${shinyCelebiStatus.completed}/${shinyCelebiStatus.total})`
-                        : !shinyMewStatus.caught
-                          ? lang === 'he' ? `✨ Mew שייני (${shinyMewStatus.completed}/${shinyMewStatus.total})` : `✨ Shiny Mew (${shinyMewStatus.completed}/${shinyMewStatus.total})`
-                          : lang === 'he' ? 'חברים, הישגים וענן' : 'Friends & Cloud'}
+                      {!shinyGiratinaStatus.caught
+                        ? lang === 'he' ? `✨ Giratina שייני (${shinyGiratinaStatus.completed}/${shinyGiratinaStatus.total})` : `✨ Shiny Giratina (${shinyGiratinaStatus.completed}/${shinyGiratinaStatus.total})`
+                        : !shinyReshiramStatus.caught
+                          ? lang === 'he' ? `✨ Reshiram שייני (${shinyReshiramStatus.completed}/${shinyReshiramStatus.total})` : `✨ Shiny Reshiram (${shinyReshiramStatus.completed}/${shinyReshiramStatus.total})`
+                          : !shinyCelebiStatus.caught
+                            ? lang === 'he' ? `✨ Celebi שייני (${shinyCelebiStatus.completed}/${shinyCelebiStatus.total})` : `✨ Shiny Celebi (${shinyCelebiStatus.completed}/${shinyCelebiStatus.total})`
+                            : !shinyMewStatus.caught
+                              ? lang === 'he' ? `✨ Mew שייני (${shinyMewStatus.completed}/${shinyMewStatus.total})` : `✨ Shiny Mew (${shinyMewStatus.completed}/${shinyMewStatus.total})`
+                              : lang === 'he' ? 'חברים, הישגים וענן' : 'Friends & Cloud'}
                     </div>
                   </div>
                 </button>
@@ -1583,6 +2008,34 @@ export default function App() {
                           : 'Walk anywhere'}
                     </div>
                   </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.tap();
+                    setTradeTargetFriend(null);
+                    setOverlay('trade');
+                  }}
+                  className="col-span-2 p-3.5 rounded-2xl bg-gradient-to-r from-emerald-950/90 via-teal-950/80 to-slate-950 border border-emerald-400/50 flex items-center justify-between gap-3 text-start active:scale-[0.98]"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-400/20 border border-emerald-400/50 flex items-center justify-center shrink-0">
+                      <ArrowLeftRight className="w-5 h-5 text-emerald-300" />
+                    </div>
+                    <div>
+                      <div className="text-xs font-extrabold text-white">
+                        {lang === 'he' ? 'החלפות פוקימונים עם חברים (טרייד)' : 'Live Friend Pokémon Trade'}
+                      </div>
+                      <div className="text-[10px] text-emerald-300">
+                        {lang === 'he'
+                          ? 'החלף פוקימונים בזמן אמת · סיכוי ל-Lucky ✨ ו-+3 ממתקים'
+                          : 'Real-time Pokémon swap · Lucky ✨ odds & +3 Bonus Candy'}
+                      </div>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-xl bg-emerald-400 text-slate-950 text-[10px] font-black shrink-0">
+                    {lang === 'he' ? 'פתח' : 'Open'}
+                  </span>
                 </button>
               </div>
 
@@ -1692,44 +2145,85 @@ export default function App() {
               {selectedGym.raid && (
                 <div
                   className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
-                    selectedGym.raid.bossSpeciesId === 1500
-                      ? 'bg-gradient-to-r from-slate-900 via-indigo-950/90 to-purple-950/90 border-cyan-400/60'
-                      : selectedGym.raid.isExMewtwo
-                        ? 'bg-purple-950/60 border-fuchsia-400/50'
-                        : 'bg-amber-950/40 border-amber-400/40'
+                    selectedGym.raid.bossSpeciesId === 778
+                      ? 'bg-gradient-to-r from-violet-950 via-slate-900 to-amber-950/90 border-violet-400/75'
+                      : selectedGym.raid.bossSpeciesId === 384
+                        ? 'bg-gradient-to-r from-emerald-950 via-teal-950/90 to-amber-950/90 border-emerald-400/70'
+                        : selectedGym.raid.bossSpeciesId === 151
+                          ? 'bg-gradient-to-r from-pink-950 via-fuchsia-950/90 to-sky-950/90 border-pink-400/70'
+                          : selectedGym.raid.bossSpeciesId === 244
+                            ? 'bg-gradient-to-r from-orange-950 via-red-950/90 to-amber-950/90 border-orange-400/70'
+                            : selectedGym.raid.bossSpeciesId === 1500
+                              ? 'bg-gradient-to-r from-slate-900 via-indigo-950/90 to-purple-950/90 border-cyan-400/60'
+                              : selectedGym.raid.isExMewtwo
+                                ? 'bg-purple-950/60 border-fuchsia-400/50'
+                                : 'bg-amber-950/40 border-amber-400/40'
                   }`}
                 >
                   <div className="flex items-center gap-3">
                     {selectedGym.raid.eggHatchesAt > Date.now() ? (
-                      <div className="w-12 h-14 rounded-full bg-gradient-to-b from-slate-300 via-indigo-500 to-purple-900 border-2 border-cyan-200 shrink-0" />
+                      <div
+                        className={`w-12 h-14 rounded-full border-2 shrink-0 ${
+                          selectedGym.raid.bossSpeciesId === 778
+                            ? 'bg-gradient-to-b from-violet-300 via-purple-600 to-amber-500 border-violet-200'
+                            : selectedGym.raid.bossSpeciesId === 384
+                              ? 'bg-gradient-to-b from-emerald-300 via-teal-500 to-amber-500 border-emerald-200'
+                              : 'bg-gradient-to-b from-pink-300 via-fuchsia-500 to-sky-700 border-pink-200'
+                        }`}
+                      />
                     ) : (
                       <PokemonPortrait speciesId={selectedGym.raid.bossSpeciesId} size={54} />
                     )}
                     <div>
                       <div
                         className={`text-[10px] font-bold uppercase ${
-                          selectedGym.raid.bossSpeciesId === 1500 ? 'text-cyan-300' : 'text-amber-300'
+                          selectedGym.raid.bossSpeciesId === 778
+                            ? 'text-violet-300'
+                            : selectedGym.raid.bossSpeciesId === 384
+                              ? 'text-emerald-300'
+                              : selectedGym.raid.bossSpeciesId === 151
+                                ? 'text-pink-300'
+                                : selectedGym.raid.bossSpeciesId === 244
+                                  ? 'text-amber-300'
+                                  : selectedGym.raid.bossSpeciesId === 1500
+                                    ? 'text-cyan-300'
+                                    : 'text-amber-300'
                         }`}
                       >
                         {selectedGym.raid.eggHatchesAt > Date.now()
                           ? lang === 'he'
                             ? `ביצת ★${selectedGym.raid.tier} לפני בקיעה`
                             : `Tier ★${selectedGym.raid.tier} Egg Hatching Soon`
-                          : selectedGym.raid.bossSpeciesId === 1500
-                            ? '★★★★★ ARMORED MEWTWO RAID'
-                            : selectedGym.raid.isExMewtwo
-                              ? 'EX MEWTWO RAID'
-                              : `Tier ★${selectedGym.raid.tier} Raid Boss`}
+                          : selectedGym.raid.bossSpeciesId === 778
+                            ? '★★★★ MIMIKYU SHINY-ELIGIBLE RAID'
+                            : selectedGym.raid.bossSpeciesId === 384
+                              ? '★★★★★ RAYQUAZA HOENN RAID'
+                              : selectedGym.raid.bossSpeciesId === 151
+                                ? '★★★★★ MEW MYTHICAL RAID'
+                                : selectedGym.raid.bossSpeciesId === 244
+                                  ? '★★★★★ ENTEI JOHTO RAID'
+                                  : selectedGym.raid.bossSpeciesId === 1500
+                                    ? '★★★★★ ARMORED MEWTWO RAID'
+                                    : selectedGym.raid.isExMewtwo
+                                      ? 'EX MEWTWO RAID'
+                                      : `Tier ★${selectedGym.raid.tier} Raid Boss`}
                       </div>
                       <div className="font-bold text-sm">
                         {selectedGym.raid.eggHatchesAt > Date.now()
-                          ? lang === 'he'
-                            ? 'בוס אגדי ★5 מתקרב!'
-                            : 'Legendary ★5 Boss Incoming!'
+                          ? selectedGym.raid.bossSpeciesId === 778
+                            ? lang === 'he'
+                              ? 'מימקיו שייני ★4 עומד לבקוע!'
+                              : 'Shiny-Eligible ★4 Mimikyu Incoming!'
+                            : lang === 'he'
+                              ? 'בוס אגדי ★5 מתקרב!'
+                              : 'Legendary ★5 Boss Incoming!'
                           : getSpecies(selectedGym.raid.bossSpeciesId).name}
                       </div>
                       <div className="text-xs font-mono-num text-amber-200">
                         CP {selectedGym.raid.bossCp.toLocaleString()}
+                        {selectedGym.raid.bossSpeciesId === 778 && (
+                          <span className="ms-1.5 text-violet-200 font-sans">· ✨ 25% Shiny</span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1741,9 +2235,17 @@ export default function App() {
                       setActiveRaid(r);
                     }}
                     className={`px-4 h-10 rounded-xl font-bold text-xs flex items-center gap-1.5 shrink-0 active:scale-95 ${
-                      selectedGym.raid.bossSpeciesId === 1500
-                        ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-slate-950'
-                        : 'bg-fuchsia-500 text-white'
+                      selectedGym.raid.bossSpeciesId === 778
+                        ? 'bg-gradient-to-r from-violet-400 via-fuchsia-400 to-amber-300 text-slate-950'
+                        : selectedGym.raid.bossSpeciesId === 384
+                          ? 'bg-gradient-to-r from-emerald-400 to-amber-300 text-slate-950'
+                          : selectedGym.raid.bossSpeciesId === 151
+                            ? 'bg-gradient-to-r from-pink-400 to-sky-400 text-slate-950'
+                            : selectedGym.raid.bossSpeciesId === 244
+                              ? 'bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950'
+                              : selectedGym.raid.bossSpeciesId === 1500
+                                ? 'bg-gradient-to-r from-cyan-400 to-purple-500 text-slate-950'
+                                : 'bg-fuchsia-500 text-white'
                     }`}
                   >
                     <Crown className="w-4 h-4" />
@@ -1822,15 +2324,18 @@ export default function App() {
         {/* Multiplayer 3D Raid Egg / Lobby / Co-op Boss Modal */}
         {activeRaid && (
           <RaidModal
+            key={activeRaid.raidId}
             raid={activeRaid}
             liveRoom={mp.raidRoom && mp.raidRoom.raidId === activeRaid.raidId ? mp.raidRoom : null}
             lastBossAttack={mp.lastBossAttack}
             roster={battleRoster}
+            allPokemon={pokemonList}
             trainerUid={profile.uid}
             trainerName={profile.trainerName}
             trainerTeam={profile.team}
             raidPasses={profile.bag.raidPass}
             wsConnected={mp.connected}
+            onConsumeRaidPass={handleConsumeRaidPass}
             onJoinRaid={handleJoinActiveRaid}
             onStartRaid={mp.startRaid}
             onRaidAttack={mp.sendRaidAttack}
@@ -1925,12 +2430,14 @@ export default function App() {
             profile={profile}
             friends={friends}
             isSignedIn={Boolean(user)}
+            authLoading={authLoading}
+            authError={authError}
             cloudSyncing={cloudSyncing}
             soundEnabled={soundEnabled}
             explorerMode={explorerMode}
             initialTab={profileInitialTab}
             onSignInGoogle={() => {
-              signInWithGoogle().catch(() => {});
+              handleSignInGoogle();
             }}
             onSignOut={() => {
               signOutTrainer().catch(() => {});
@@ -1942,8 +2449,16 @@ export default function App() {
             onStartShinyMewEncounter={handleStartShinyMewEncounter}
             onStartShinyCelebiEncounter={handleStartShinyCelebiEncounter}
             onStartHundoMimikyuEncounter={handleStartHundoMimikyuEncounter}
+            onStartShinyRayquazaEncounter={handleStartShinyRayquazaEncounter}
+            onStartShinyGiratinaEncounter={handleStartShinyGiratinaEncounter}
+            onStartShinyReshiramEncounter={handleStartShinyReshiramEncounter}
             onAddFriendByCode={addFriendByCode}
             onSendGift={handleSendGift}
+            onOpenTrade={(friend) => {
+              haptics.tap();
+              setTradeTargetFriend(friend ?? null);
+              setOverlay('trade');
+            }}
             onToggleSound={() => {
               setSoundEnabled((prev) => {
                 const next = !prev;
@@ -1954,6 +2469,30 @@ export default function App() {
             onToggleExplorer={() => setExplorerMode((e) => !e)}
             onToggleLanguage={() => setLang((l) => (l === 'he' ? 'en' : 'he'))}
             onClose={() => setOverlay(null)}
+            lang={lang}
+          />
+        )}
+
+        {/* Live Multiplayer Friend Pokémon Trading */}
+        {overlay === 'trade' && (
+          <TradeModal
+            profile={profile}
+            pokemonList={pokemonList}
+            friends={friends}
+            tradeRoom={mp.tradeRoom}
+            tradeError={mp.tradeError}
+            wsConnected={mp.connected}
+            initialFriend={tradeTargetFriend}
+            onCreateRoom={mp.createTradeRoom}
+            onJoinRoom={mp.joinTradeRoom}
+            onSetOffer={mp.setTradeOffer}
+            onToggleConfirm={mp.toggleTradeConfirm}
+            onResetRoom={mp.resetTradeRoom}
+            onLeaveRoom={mp.leaveTradeRoom}
+            onClose={() => {
+              setTradeTargetFriend(null);
+              setOverlay(null);
+            }}
             lang={lang}
           />
         )}

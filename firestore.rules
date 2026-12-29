@@ -41,7 +41,7 @@ service cloud.firestore {
     }
 
     function isValidSpeciesId(id) {
-      return id is int && ((id >= 1 && id <= 251) || id == 778 || id == 1500);
+      return id is int && ((id >= 1 && id <= 649) || (id >= 722 && id <= 809) || id == 1500);
     }
 
     // --- Validation Blueprints (Anti-Update-Gap) ---
@@ -85,15 +85,15 @@ service cloud.firestore {
         && data.bag is map
         && data.bag.size() <= 20
         && data.candies is map
-        && data.candies.size() <= 260
+        && data.candies.size() <= 760
         && data.caughtSpeciesIds is list
-        && data.caughtSpeciesIds.size() <= 253
+        && data.caughtSpeciesIds.size() <= 750
         && (data.caughtSpeciesIds.size() == 0 || data.caughtSpeciesIds[0] is int)
         && data.seenSpeciesIds is list
-        && data.seenSpeciesIds.size() <= 253
+        && data.seenSpeciesIds.size() <= 750
         && (data.seenSpeciesIds.size() == 0 || data.seenSpeciesIds[0] is int)
         && data.dailyQuests is list
-        && data.dailyQuests.size() <= 20
+        && data.dailyQuests.size() <= 40
         && (data.dailyQuests.size() == 0 || data.dailyQuests[0] is map)
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
@@ -232,7 +232,7 @@ service cloud.firestore {
         ]);
       allow delete: if false;
 
-      // --- Subcollection 1A: Trainer's Caught Gen 1 & Gen 2 Pokémon ---
+      // --- Subcollection 1A: Trainer's Caught Gen 1–5 & Gen 7 Alola Pokémon ---
       match /pokemon/{pokemonId} {
         allow get: if isVerified()
           && isValidId(trainerId)

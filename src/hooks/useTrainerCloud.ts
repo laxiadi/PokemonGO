@@ -131,6 +131,8 @@ function loadLocalFriends(): FriendRecord[] {
 export function useTrainerCloud() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [cloudSyncing, setCloudSyncing] = useState(false);
   const [profile, setProfile] = useState<TrainerProfile>(() => loadLocalProfile());
   const [pokemonList, setPokemonList] = useState<OwnedPokemon[]>(() => loadLocalPokemon(profile.uid));
@@ -138,6 +140,10 @@ export function useTrainerCloud() {
 
   const saveTimerRef = useRef<number | null>(null);
   const isHydratingRef = useRef(false);
+  const profileRef = useRef(profile);
+  const pokemonListRef = useRef(pokemonList);
+  profileRef.current = profile;
+  pokemonListRef.current = pokemonList;
 
   // Persist local cache immediately on change
   useEffect(() => {
@@ -188,9 +194,9 @@ export function useTrainerCloud() {
         buddyPokemonId: p.buddyPokemonId ?? '',
         bag: p.bag,
         candies: p.candies,
-        caughtSpeciesIds: p.caughtSpeciesIds.slice(0, 253),
-        seenSpeciesIds: p.seenSpeciesIds.slice(0, 253),
-        dailyQuests: p.dailyQuests.slice(0, 20),
+        caughtSpeciesIds: p.caughtSpeciesIds.slice(0, 750),
+        seenSpeciesIds: p.seenSpeciesIds.slice(0, 750),
+        dailyQuests: p.dailyQuests.slice(0, 40),
         updatedAt: serverTimestamp(),
       };
       if (isCreate) {
@@ -350,20 +356,22 @@ export function useTrainerCloud() {
             }),
           );
         } else {
-          // First-time cloud signup: migrate current local trainer & starter Pokémon up to Firestore!
+          // First-time cloud signup: migrate current local trainer & Pokémon up to Firestore!
+          const currentLocalProfile = profileRef.current;
+          const currentLocalPokemon = pokemonListRef.current;
           const migratedProfile: TrainerProfile = {
-            ...profile,
+            ...currentLocalProfile,
             uid: u.uid,
-            trainerName: (u.displayName || profile.trainerName || 'Trainer').slice(0, 24),
+            trainerName: (u.displayName || currentLocalProfile.trainerName || 'Trainer').slice(0, 24),
             friendCode: generateFriendCode(u.uid),
           };
           setProfile(migratedProfile);
           await persistProfileToCloud(u.uid, migratedProfile, true);
 
-          const migratedPokemon = pokemonList.map((p) => ({ ...p, ownerId: u.uid }));
+          const migratedPokemon = currentLocalPokemon.map((p) => ({ ...p, ownerId: u.uid }));
           setPokemonList(migratedPokemon);
-          for (const pkm of migratedPokemon.slice(0, 12)) {
-            await persistPokemonToCloud(u.uid, pkm);
+          for (const pkm of migratedPokemon.slice(0, 30)) {
+            await persistPokemonToCloud(u.uid, pkm).catch(() => {});
           }
         }
       } catch (error) {
@@ -432,6 +440,33 @@ export function useTrainerCloud() {
     [profile.friendCode, user],
   );
 
+  const persistFriendFriendshipToCloud = useCallback(
+    async (friendRec: FriendRecord) => {
+      if (!user) return;
+      const path = `trainers/${user.uid}/friends/${friendRec.friendUid}`;
+      try {
+        await setDoc(
+          doc(db, 'trainers', user.uid, 'friends', friendRec.friendUid),
+          {
+            ownerUid: user.uid,
+            friendUid: friendRec.friendUid,
+            trainerName: friendRec.trainerName.slice(0, 24),
+            friendCode: friendRec.friendCode,
+            team: friendRec.team,
+            level: Math.max(1, Math.min(50, Math.round(friendRec.level))),
+            friendshipLevel: Math.max(1, Math.min(4, Math.round(friendRec.friendshipLevel))),
+            addedAt: friendRec.addedAt,
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
+    },
+    [user],
+  );
+
   const claimGymInCloud = useCallback(
     async (gymId: string, gymName: string, defenderSpeciesId: number, defenderCp: number) => {
       if (!user) return;
@@ -454,9 +489,33 @@ export function useTrainerCloud() {
     [user, profile.team, profile.trainerName],
   );
 
+  const handleSignInWithGoogle = useCallback(async () => {
+    setAuthError(null);
+    setAuthLoading(true);
+    try {
+      const cred = await signInWithGoogle();
+      setAuthError(null);
+      return cred;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setAuthError(msg);
+      throw err;
+    } finally {
+      setAuthLoading(false);
+    }
+  }, []);
+
+  const handleSignOutTrainer = useCallback(async () => {
+    setAuthError(null);
+    return signOutTrainer();
+  }, []);
+
   return {
     user,
     authReady,
+    authLoading,
+    authError,
+    setAuthError,
     cloudSyncing,
     profile,
     setProfile,
@@ -464,10 +523,11 @@ export function useTrainerCloud() {
     setPokemonList,
     friends,
     setFriends,
-    signInWithGoogle,
-    signOutTrainer,
+    signInWithGoogle: handleSignInWithGoogle,
+    signOutTrainer: handleSignOutTrainer,
     persistPokemonToCloud,
     deletePokemonFromCloud,
+    persistFriendFriendshipToCloud,
     addFriendByCode,
     claimGymInCloud,
   };

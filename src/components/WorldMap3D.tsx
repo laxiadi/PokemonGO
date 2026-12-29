@@ -1,11 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { Crosshair } from 'lucide-react';
+import { Crosshair, Route } from 'lucide-react';
 import { getSpecies } from '../data/pokemon151';
 import {
   buildGymTower3D,
-  buildParkTree3D,
   buildPokeStop3D,
   buildTrainerAvatar3D,
   buildWildPokemonMarker3D,
@@ -21,10 +20,12 @@ interface MapFeaturePayload {
   originLng: number;
   source: 'osm' | 'procedural';
   roads: { points: [number, number][]; width: number; isMajor: boolean }[];
-  paths: { points: [number, number][] }[];
+  paths: { points: [number, number][]; isMarkedTrail?: boolean }[];
   buildings: { polygon: [number, number][]; height: number }[];
-  parks: { polygon: [number, number][] }[];
+  parks: { polygon: [number, number][]; kind?: 'park' | 'field' }[];
   waters: { polygon: [number, number][] }[];
+  roundabouts?: { x: number; z: number; radius: number }[];
+  plazas?: { x: number; z: number; rx: number; rz: number; rot?: number }[];
 }
 
 interface FloatingTag {
@@ -48,6 +49,7 @@ interface WorldMap3DProps {
   spunStopTimes: Record<string, number>;
   explorerMode: boolean;
   controlsEnabled?: boolean;
+  paused?: boolean;
   onStepExplorer: (dLat: number, dLng: number) => void;
   onRequestGps: () => void;
   onSelectSpawn: (spawn: WildSpawn) => void;
@@ -80,80 +82,78 @@ function latLngToWorldXZ(lat: number, lng: number, originLat: number, originLng:
 }
 
 /**
- * Generates an authentic bright sunlit Pokémon GO lime-mint grass meadow texture.
+ * Generates an authentic luminous Pokémon GO pastel lemon-mint vector terrain texture
+ * with subtle pale park stipple dots (matching classic Pokémon GO cartography).
  */
-function createMeadowTexture(): THREE.CanvasTexture {
+function createMeadowTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 512, 512);
-  grad.addColorStop(0, '#7de67d');
-  grad.addColorStop(0.5, '#6cd97c');
-  grad.addColorStop(1, '#5fd283');
+  grad.addColorStop(0, '#c2f79d');
+  grad.addColorStop(0.5, '#aef294');
+  grad.addColorStop(1, '#9eed92');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Soft sunlit lawn patches (classic Pokémon GO soft grass variation)
-  for (let i = 0; i < 80; i++) {
-    const x = (i * 89 + 23) % 512;
-    const y = (i * 157 + 41) % 512;
-    const r = 16 + (i % 6) * 12;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(174, 248, 152, 0.24)' : 'rgba(72, 212, 138, 0.16)';
+  // Soft sunlit pastel lime-cream lawn variations
+  for (let i = 0; i < 65; i++) {
+    const x = (i * 97 + 29) % 512;
+    const y = (i * 163 + 47) % 512;
+    const r = 18 + (i % 5) * 14;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(232, 255, 212, 0.34)' : 'rgba(116, 236, 152, 0.18)';
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Subtle stylized grass tufts (very light & clean like Pokémon GO overworld)
-  ctx.strokeStyle = 'rgba(218, 255, 200, 0.28)';
-  ctx.lineWidth = 2;
-  ctx.lineCap = 'round';
-  for (let i = 0; i < 70; i++) {
-    const gx = (i * 73 + 19) % 500 + 6;
-    const gy = (i * 131 + 37) % 500 + 6;
+  // Subtle vector botanical map stipple clusters (clean & flat like classic Pokémon GO parks)
+  for (let i = 0; i < 90; i++) {
+    const gx = (i * 73 + 19) % 496 + 8;
+    const gy = (i * 131 + 37) % 496 + 8;
+    const r = 1.8 + (i % 3) * 1.1;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(92, 214, 138, 0.34)' : 'rgba(234, 255, 224, 0.42)';
     ctx.beginPath();
-    ctx.moveTo(gx, gy);
-    ctx.lineTo(gx - 3, gy - 6);
-    ctx.moveTo(gx, gy);
-    ctx.lineTo(gx + 3, gy - 5);
-    ctx.stroke();
+    ctx.arc(gx, gy, r, 0, Math.PI * 2);
+    ctx.fill();
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(16, 16);
+  tex.repeat.set(14, 14);
+  tex.anisotropy = maxAnisotropy;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
 
 /**
- * Generates an animated cerulean Pokémon GO water surface texture with shimmering light wave ripples.
+ * Generates an iconic vivid cobalt-cerulean Pokémon GO harbor water texture with crisp wave glints.
  */
-function createWaterTexture(): THREE.CanvasTexture {
+function createWaterTexture(maxAnisotropy = 4): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 256, 256);
-  grad.addColorStop(0, '#20a7f3');
-  grad.addColorStop(0.5, '#30bdf8');
-  grad.addColorStop(1, '#1a9be8');
+  grad.addColorStop(0, '#1378d6');
+  grad.addColorStop(0.5, '#1d8ce8');
+  grad.addColorStop(1, '#1572cc');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
-  // Soft wavy shimmer streaks
-  ctx.strokeStyle = 'rgba(186, 244, 255, 0.34)';
-  ctx.lineWidth = 3;
+  // Subtle crisp diagonal water shimmer streaks
+  ctx.strokeStyle = 'rgba(155, 226, 255, 0.28)';
+  ctx.lineWidth = 2.5;
   ctx.lineCap = 'round';
   for (let row = 0; row < 12; row++) {
     const y = row * 22 + 8;
     ctx.beginPath();
     for (let x = 0; x <= 256; x += 16) {
-      const wy = y + Math.sin((x / 256) * Math.PI * 4 + row * 1.2) * 3.5;
+      const wy = y + Math.sin((x / 256) * Math.PI * 4 + row * 1.15) * 3.0;
       if (x === 0) ctx.moveTo(x, wy);
       else ctx.lineTo(x, wy);
     }
@@ -163,9 +163,88 @@ function createWaterTexture(): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(0.06, 0.06);
+  tex.repeat.set(0.045, 0.045);
+  tex.anisotropy = maxAnisotropy;
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
+}
+
+/**
+ * Smoothly subdivides a polyline via Catmull-Rom spline so winding park trails flow naturally.
+ */
+function smoothPolylineXZ(points: [number, number][], subdivisionsPerSeg = 4): [number, number][] {
+  if (points.length <= 2) return points;
+  const vecs = points.map(([x, z]) => new THREE.Vector3(x, 0, z));
+  const curve = new THREE.CatmullRomCurve3(vecs, false, 'centripetal', 0.5);
+  const totalSamples = Math.min(96, Math.max(points.length * 2, (points.length - 1) * subdivisionsPerSeg));
+  return curve.getPoints(totalSamples).map((v) => [v.x, v.z]);
+}
+
+/**
+ * Builds crisp dashed rectangular trail markings along a polyline for marked walking trails.
+ */
+function buildDashedTrailGeometry(
+  points: [number, number][],
+  dashWidth: number,
+  dashLength: number,
+  gapLength: number,
+  y: number,
+): THREE.BufferGeometry | null {
+  if (points.length < 2) return null;
+  const positions: number[] = [];
+  const indices: number[] = [];
+  let vCount = 0;
+  const halfW = dashWidth / 2;
+  const cycle = dashLength + gapLength;
+  let distAcc = 0;
+
+  for (let i = 0; i < points.length - 1; i++) {
+    const [x0, z0] = points[i];
+    const [x1, z1] = points[i + 1];
+    const dx = x1 - x0;
+    const dz = z1 - z0;
+    const segLen = Math.hypot(dx, dz);
+    if (segLen < 0.15) continue;
+
+    const ux = dx / segLen;
+    const uz = dz / segLen;
+    const nx = -uz * halfW;
+    const nz = ux * halfW;
+
+    let local = 0;
+    while (local < segLen) {
+      const phase = (distAcc + local) % cycle;
+      if (phase < dashLength) {
+        const remDash = Math.min(dashLength - phase, segLen - local);
+        if (remDash > 0.2) {
+          const sx = x0 + ux * local;
+          const sz = z0 + uz * local;
+          const ex = x0 + ux * (local + remDash);
+          const ez = z0 + uz * (local + remDash);
+          positions.push(
+            sx + nx, y, sz + nz,
+            sx - nx, y, sz - nz,
+            ex + nx, y, ez + nz,
+            ex - nx, y, ez - nz,
+          );
+          indices.push(vCount, vCount + 1, vCount + 2, vCount + 1, vCount + 3, vCount + 2);
+          vCount += 4;
+        }
+        local += Math.max(0.2, remDash);
+      } else {
+        const remGap = cycle - phase;
+        local += Math.max(0.2, remGap);
+      }
+    }
+    distAcc += segLen;
+  }
+
+  if (positions.length === 0) return null;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
 }
 
 /**
@@ -292,8 +371,13 @@ function disposeGroup(group: THREE.Group) {
       if ((meshOrLine as THREE.Mesh).isMesh || (meshOrLine as THREE.LineSegments).isLineSegments || (meshOrLine as THREE.Line).isLine) {
         meshOrLine.geometry?.dispose();
         const mat = meshOrLine.material;
-        if (Array.isArray(mat)) mat.forEach((mm) => mm.dispose());
-        else mat?.dispose();
+        if (Array.isArray(mat)) {
+          mat.forEach((mm) => {
+            if (!mm.userData?.shared) mm.dispose();
+          });
+        } else if (mat && !mat.userData?.shared) {
+          mat.dispose();
+        }
       }
     });
   }
@@ -309,6 +393,7 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
   spunStopTimes,
   explorerMode,
   controlsEnabled = true,
+  paused = false,
   onStepExplorer,
   onRequestGps,
   onSelectSpawn,
@@ -319,14 +404,16 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const compassNeedleRef = useRef<HTMLDivElement | null>(null);
   const resetNorthRef = useRef<() => void>(() => {});
+  const resumeLoopRef = useRef<() => void>(() => {});
   const joystickPadRef = useRef<HTMLDivElement | null>(null);
   const joystickKnobRef = useRef<HTMLDivElement | null>(null);
   const joystickVecRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
   const joystickPointerIdRef = useRef<number | null>(null);
   const [joystickActive, setJoystickActive] = useState(false);
+  const [showMarkedRoutes, setShowMarkedRoutes] = useState(true);
   const [mapFeatures, setMapFeatures] = useState<MapFeaturePayload | null>(null);
   const [floatingTags, setFloatingTags] = useState<FloatingTag[]>([]);
-  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
+  const [hatchEpoch, setHatchEpoch] = useState(0);
 
   // Keep latest reactive props inside ref for the 60fps Three.js loop
   const stateRef = useRef({
@@ -338,7 +425,9 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     spawns,
     spunStopTimes,
     mapFeatures,
+    showMarkedRoutes,
     controlsEnabled,
+    paused,
     onStepExplorer,
     onSelectSpawn,
     onSelectStop,
@@ -354,13 +443,20 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     spawns,
     spunStopTimes,
     mapFeatures,
+    showMarkedRoutes,
     controlsEnabled,
+    paused,
     onStepExplorer,
     onSelectSpawn,
     onSelectStop,
     onSelectGym,
     lang,
   };
+
+  // Wake up the 3D render loop immediately when an overlay/modal closes
+  useEffect(() => {
+    if (!paused) resumeLoopRef.current();
+  }, [paused]);
 
   // World origin anchored when sector changes (>180m from origin)
   const originRef = useRef({ lat: playerLat, lng: playerLng });
@@ -373,11 +469,19 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     teamVersionRef.current += 1;
   }
 
-  // Tick every second for Raid Egg / Boss countdown labels
+  // Schedule a single lightweight timeout ONLY for the next Raid Egg hatch (zero 1Hz React re-renders!)
   useEffect(() => {
-    const id = window.setInterval(() => setNowSec(Math.floor(Date.now() / 1000)), 1000);
-    return () => clearInterval(id);
-  }, []);
+    const nowMs = Date.now();
+    let soonestMs = Infinity;
+    for (const g of gyms) {
+      if (g.raid && g.raid.eggHatchesAt > nowMs) {
+        soonestMs = Math.min(soonestMs, g.raid.eggHatchesAt - nowMs + 120);
+      }
+    }
+    if (!Number.isFinite(soonestMs)) return;
+    const id = window.setTimeout(() => setHatchEpoch((v) => v + 1), Math.min(soonestMs, 60 * 60_000));
+    return () => clearTimeout(id);
+  }, [gyms, hatchEpoch]);
 
   // Fetch real OSM roads, buildings, parks, and water from our server proxy around GPS.
   // On the static GitHub Pages build there is no server.ts, so use local procedural terrain.
@@ -423,9 +527,9 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     .map((g) => {
       const r = g.raid;
       if (!r) return `${g.id}:${g.team}:none`;
-      const nowMs = nowSec * 1000;
+      const nowMs = Date.now();
       const phase = r.eggHatchesAt > nowMs ? 'egg' : r.endsAt > nowMs ? 'boss' : 'done';
-      return `${g.id}:${g.team}:${phase}`;
+      return `${g.id}:${g.team}:${phase}:${hatchEpoch}`;
     })
     .join('|');
 
@@ -441,7 +545,7 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
 
   useEffect(() => {
     entitiesVersionRef.current += 1;
-  }, [hatchKey, stopStateKey, spawnKey]);
+  }, [hatchKey, stopStateKey, spawnKey, showMarkedRoutes]);
 
   // Main Three.js 3D Pokémon GO Overworld Engine
   useEffect(() => {
@@ -452,10 +556,10 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     const height = container.clientHeight || window.innerHeight || 844;
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x9cecf4);
-    scene.fog = new THREE.Fog(0xc6f6ee, 138, 325);
+    scene.background = new THREE.Color(0x63ddf4);
+    scene.fog = new THREE.Fog(0xadf6ee, 165, 360);
 
-    const camera = new THREE.PerspectiveCamera(48, width / height, 0.5, 490);
+    const camera = new THREE.PerspectiveCamera(46, width / height, 0.5, 520);
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -469,28 +573,30 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
 
     const isCompactMobile = width <= 640;
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCompactMobile ? 1.75 : 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCompactMobile ? 1.5 : 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Bright Outdoor Pokémon GO Daylight Lighting + Clean Env Reflections
+    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+
+    // Crisp Bright Pokémon GO Daylight Lighting + Clean Env Reflections
     const pmrem = new THREE.PMREMGenerator(renderer);
     const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     scene.environment = envTex;
     pmrem.dispose();
 
-    const hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x4ade80, 1.28);
+    const hemiLight = new THREE.HemisphereLight(0xecfeff, 0x9ef59b, 1.45);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xfffdf2, 1.55);
-    sunLight.position.set(68, 125, 58);
+    const sunLight = new THREE.DirectionalLight(0xfffef5, 1.38);
+    sunLight.position.set(68, 132, 54);
     sunLight.castShadow = !isSoftwareGl;
-    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.mapSize.set(isCompactMobile ? 512 : 1024, isCompactMobile ? 512 : 1024);
     sunLight.shadow.camera.near = 20;
     sunLight.shadow.camera.far = 270;
     sunLight.shadow.camera.left = -100;
@@ -500,28 +606,28 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     sunLight.shadow.bias = -0.0005;
     scene.add(sunLight);
 
-    const fillLight = new THREE.DirectionalLight(0x7dd3fc, 0.52);
-    fillLight.position.set(-60, 48, -65);
+    const fillLight = new THREE.DirectionalLight(0x7dd3fc, 0.48);
+    fillLight.position.set(-60, 52, -65);
     scene.add(fillLight);
 
-    // Horizon Sky Gradient Dome (Authentic Pokémon GO Azure Sky -> Soft Mint-Aqua Horizon)
+    // Horizon Sky Gradient Dome (Crisp Pokémon GO Cerulean -> Luminous Cyan-Mint Horizon)
     const skyCanvas = document.createElement('canvas');
     skyCanvas.width = 4;
     skyCanvas.height = 256;
     const sCtx = skyCanvas.getContext('2d')!;
     const sGrad = sCtx.createLinearGradient(0, 0, 0, 256);
-    sGrad.addColorStop(0.0, '#1685f4');
-    sGrad.addColorStop(0.28, '#46b8f9');
-    sGrad.addColorStop(0.46, '#8ce2fc');
-    sGrad.addColorStop(0.55, '#c8f8ef');
-    sGrad.addColorStop(0.68, '#7de67d');
-    sGrad.addColorStop(1.0, '#62d480');
+    sGrad.addColorStop(0.0, '#1ca0ea');
+    sGrad.addColorStop(0.28, '#4bd0f5');
+    sGrad.addColorStop(0.47, '#89eef8');
+    sGrad.addColorStop(0.56, '#c4fbf2');
+    sGrad.addColorStop(0.68, '#b5f396');
+    sGrad.addColorStop(1.0, '#9eed92');
     sCtx.fillStyle = sGrad;
     sCtx.fillRect(0, 0, 4, 256);
     const skyTex = new THREE.CanvasTexture(skyCanvas);
     skyTex.colorSpace = THREE.SRGBColorSpace;
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(390, 24, 16),
+      new THREE.SphereGeometry(410, 24, 16),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false, depthWrite: false }),
     );
     scene.add(skyDome);
@@ -530,12 +636,12 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     const cloudsGroup = createHorizonCloudsGroup();
     scene.add(cloudsGroup);
 
-    // Vibrant Sunlit Lime-Mint Meadow Ground Plane
-    const meadowTex = createMeadowTexture();
-    const waterTex = createWaterTexture();
+    // Vibrant Pastel Lemon-Mint Meadow Ground Plane
+    const meadowTex = createMeadowTexture(maxAniso);
+    const waterTex = createWaterTexture(maxAniso);
     const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(370, 56),
-      new THREE.MeshStandardMaterial({ map: meadowTex, roughness: 0.9, metalness: 0.0 }),
+      new THREE.CircleGeometry(390, 56),
+      new THREE.MeshStandardMaterial({ map: meadowTex, roughness: 0.92, metalness: 0.0 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -543,65 +649,72 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
 
     // Layered World Groups
     const terrainGroup = new THREE.Group();
+    const routeTrailsGroup = new THREE.Group();
     const entitiesGroup = new THREE.Group();
     const trainerGroup = new THREE.Group();
-    scene.add(terrainGroup, entitiesGroup, trainerGroup);
+    scene.add(terrainGroup, routeTrailsGroup, entitiesGroup, trainerGroup);
 
-    // Trainer Avatar + Iconic Pokémon GO White Action Circle + Pulsing Pink-Magenta Radar Wave
+    // Trainer Avatar + Iconic Pokémon GO Violet-Blue Action Circle & Pulsing Radar Wave
     let trainerMesh = buildTrainerAvatar3D(stateRef.current.playerTeam);
     trainerGroup.add(trainerMesh);
+    let trainerLimbs = {
+      legL: trainerMesh.getObjectByName('leg_left'),
+      legR: trainerMesh.getObjectByName('leg_right'),
+      armL: trainerMesh.getObjectByName('arm_left'),
+      armR: trainerMesh.getObjectByName('arm_right'),
+    };
 
-    const ACTION_RADIUS = 32;
+    const ACTION_RADIUS = 30;
 
     // Soft translucent inner action zone disc
     const rangeDisc = new THREE.Mesh(
       new THREE.CircleGeometry(ACTION_RADIUS, 64),
       new THREE.MeshBasicMaterial({
-        color: 0xe0f2fe,
+        color: 0xc7d2fe,
         transparent: true,
-        opacity: 0.11,
+        opacity: 0.14,
         depthWrite: false,
       }),
     );
     rangeDisc.rotation.x = -Math.PI / 2;
-    rangeDisc.position.y = 0.14;
+    rangeDisc.position.y = 0.28;
     trainerGroup.add(rangeDisc);
 
-    // Crisp outer white-aqua action ring boundary (iconic Pokémon GO trainer circle)
+    // Crisp outer indigo-violet & white action ring boundary (matching the trainer ring in the screenshot!)
     const rangeBorder = new THREE.Mesh(
-      new THREE.RingGeometry(ACTION_RADIUS - 0.85, ACTION_RADIUS + 0.15, 72),
+      new THREE.RingGeometry(ACTION_RADIUS - 0.85, ACTION_RADIUS + 0.18, 72),
       new THREE.MeshBasicMaterial({
-        color: 0xffffff,
+        color: 0x6366f1,
         transparent: true,
-        opacity: 0.82,
+        opacity: 0.78,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
     rangeBorder.rotation.x = -Math.PI / 2;
-    rangeBorder.position.y = 0.16;
+    rangeBorder.position.y = 0.3;
     trainerGroup.add(rangeBorder);
 
-    // Iconic Pokémon GO Pulsing Pink-Magenta Primary Radar Wave
+    // Iconic Pokémon GO Pulsing Violet-Cyan Primary Radar Wave
     const radarPulse = new THREE.Mesh(
       new THREE.RingGeometry(0.91, 1.0, 56),
       new THREE.MeshBasicMaterial({
-        color: 0xf472b6,
+        color: 0x818cf8,
         transparent: true,
-        opacity: 0.72,
+        opacity: 0.76,
         side: THREE.DoubleSide,
         depthWrite: false,
       }),
     );
     radarPulse.rotation.x = -Math.PI / 2;
-    radarPulse.position.y = 0.175;
+    radarPulse.position.y = 0.32;
     trainerGroup.add(radarPulse);
 
-    // Soft lavender-pink secondary echo wave trailing behind
+    // Soft sky-cyan secondary echo wave trailing behind
     const radarEcho = new THREE.Mesh(
       new THREE.RingGeometry(0.94, 1.0, 56),
       new THREE.MeshBasicMaterial({
-        color: 0xe879f9,
+        color: 0x38bdf8,
         transparent: true,
         opacity: 0.45,
         side: THREE.DoubleSide,
@@ -609,7 +722,7 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
       }),
     );
     radarEcho.rotation.x = -Math.PI / 2;
-    radarEcho.position.y = 0.172;
+    radarEcho.position.y = 0.31;
     trainerGroup.add(radarEcho);
 
     // Track current smoothly interpolated player position in world meters
@@ -705,7 +818,9 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     window.addEventListener('keyup', onKeyUp);
     window.addEventListener('blur', onWindowBlur);
 
-    // Rebuild 1-to-1 Pokémon GO 3D real-world terrain (parks, shimmering lakes, seamless yellow-bordered roads, luminous-rim turquoise buildings)
+    // Rebuild 1-to-1 Classic Pokémon GO Vector 3D Terrain:
+    // Bright spring-mint parks, ice-mint athletic plazas, cobalt harbor, yellow-bordered teal roads,
+    // marked curving park footpaths with dashed center trails, roundabouts, and crisp low-relief mint buildings!
     let builtFeaturesVer = -1;
     const rebuildTerrain = () => {
       disposeGroup(terrainGroup);
@@ -713,53 +828,59 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
       builtFeaturesVer = featuresVersionRef.current;
       if (!data) return;
 
-      // 1. Parks & Green Open Zones (vivid sunlit emerald-mint with crisp pale-mint edge)
-      const parkMat = new THREE.MeshStandardMaterial({ color: 0x32c87a, roughness: 0.88, metalness: 0.0 });
-      const parkEdgeMat = new THREE.LineBasicMaterial({ color: 0x8ef2b2, transparent: true, opacity: 0.72 });
+      // 1. Layered Sunlit Parks & Pale Ice-Mint Athletic Field Quads
+      const parkMat = new THREE.MeshBasicMaterial({ color: 0x7df2a4 });
+      const fieldMat = new THREE.MeshBasicMaterial({ color: 0xdffce0 });
+      const parkEdgeMat = new THREE.LineBasicMaterial({ color: 0xd0ffdc, transparent: true, opacity: 0.85 });
       for (const park of data.parks) {
         const shape = buildPolygonShape(park.polygon);
         if (!shape) continue;
         const shapeGeo = new THREE.ShapeGeometry(shape);
-        const mesh = new THREE.Mesh(shapeGeo, parkMat);
+        const mesh = new THREE.Mesh(shapeGeo, park.kind === 'field' ? fieldMat : parkMat);
         mesh.rotation.x = -Math.PI / 2;
-        mesh.position.y = 0.03;
-        mesh.receiveShadow = true;
+        mesh.position.y = 0.024;
         terrainGroup.add(mesh);
 
         const edgeLines = new THREE.LineSegments(new THREE.EdgesGeometry(shapeGeo, 20), parkEdgeMat);
         edgeLines.rotation.x = -Math.PI / 2;
-        edgeLines.position.y = 0.04;
+        edgeLines.position.y = 0.032;
         terrainGroup.add(edgeLines);
+      }
 
-        // Scatter lush rounded Pokémon GO park trees near park edges
-        const step = Math.max(1, Math.floor(park.polygon.length / 3));
-        for (let i = 0; i < park.polygon.length && i < 6; i += step) {
-          const [tx, tz] = park.polygon[i];
-          if (Math.hypot(tx, tz) > 15 && Math.hypot(tx, tz) < 230) {
-            const tree = buildParkTree3D(0.95 + ((i * 7) % 4) * 0.14);
-            tree.position.set(tx, 0, tz);
-            terrainGroup.add(tree);
-          }
+      // 1B. Pale White-Mint Stadium Ovals / Baseball Park Plazas (classic screenshot landmark detail!)
+      if (data.plazas && data.plazas.length > 0) {
+        const plazaFillMat = new THREE.MeshBasicMaterial({ color: 0xebfff2 });
+        const plazaRingMat = new THREE.MeshBasicMaterial({ color: 0x9cf2d2, side: THREE.DoubleSide });
+        for (const pl of data.plazas) {
+          const disc = new THREE.Mesh(new THREE.CircleGeometry(1, 28), plazaFillMat);
+          disc.rotation.x = -Math.PI / 2;
+          disc.rotation.z = pl.rot ?? 0;
+          disc.scale.set(pl.rx, pl.rz, 1);
+          disc.position.set(pl.x, 0.036, pl.z);
+          terrainGroup.add(disc);
+
+          const rim = new THREE.Mesh(new THREE.RingGeometry(0.92, 1.0, 28), plazaRingMat);
+          rim.rotation.x = -Math.PI / 2;
+          rim.rotation.z = pl.rot ?? 0;
+          rim.scale.set(pl.rx, pl.rz, 1);
+          rim.position.set(pl.x, 0.04, pl.z);
+          terrainGroup.add(rim);
         }
       }
 
-      // 2. Shimmering Cerulean Lakes & Waterways with Pale-Cyan Shoreline Rim
-      const waterMat = new THREE.MeshStandardMaterial({
+      // 2. Sparkling Cobalt-Blue Harbor & Waterways with Crisp Pale-Cyan Shoreline Rim
+      const waterMat = new THREE.MeshBasicMaterial({
         map: waterTex,
         color: 0xffffff,
-        emissive: 0x0ea5e9,
-        emissiveIntensity: 0.14,
-        roughness: 0.18,
-        metalness: 0.1,
       });
-      const shoreLineMat = new THREE.LineBasicMaterial({ color: 0xbef5ff, transparent: true, opacity: 0.92 });
+      const shoreLineMat = new THREE.LineBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.96 });
       for (const water of data.waters) {
         const shape = buildPolygonShape(water.polygon);
         if (!shape) continue;
         const shapeGeo = new THREE.ShapeGeometry(shape);
         const mesh = new THREE.Mesh(shapeGeo, waterMat);
         mesh.rotation.x = -Math.PI / 2;
-        mesh.position.y = 0.048;
+        mesh.position.y = 0.046;
         terrainGroup.add(mesh);
 
         const shore = new THREE.LineSegments(new THREE.EdgesGeometry(shapeGeo, 15), shoreLineMat);
@@ -768,79 +889,132 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         terrainGroup.add(shore);
       }
 
-      // 3. Park Paths & Walkways (pale sunlit mint-cream walkways with light trim)
-      const pathBorderMat = new THREE.MeshBasicMaterial({ color: 0xd4fbe0 });
-      const pathMat = new THREE.MeshStandardMaterial({ color: 0x9df2b8, roughness: 0.85, metalness: 0.0 });
+      // 3. Marked Curving Park Footpaths & Walking Trails ("שבילים מסומנים"):
+      // Bright lemon-yellow outer trim + crisp teal-green trail surface + clear white-gold dashed trail markers!
+      const trailYellowBorderMat = new THREE.MeshBasicMaterial({ color: 0xf4ff6b });
+      const trailFillMat = new THREE.MeshBasicMaterial({ color: 0x4aa896 });
+      const trailDashMat = new THREE.MeshBasicMaterial({ color: 0xfefce8 });
+      const trailNodeOuterMat = new THREE.MeshBasicMaterial({ color: 0xf4ff6b });
+      const trailNodeInnerMat = new THREE.MeshBasicMaterial({ color: 0xecfeff });
+
       for (const p of data.paths) {
-        const borderGeo = buildRoadRibbonGeometry(p.points, 3.6, 0.062);
-        if (borderGeo) terrainGroup.add(new THREE.Mesh(borderGeo, pathBorderMat));
-        const geo = buildRoadRibbonGeometry(p.points, 2.85, 0.07);
-        if (geo) terrainGroup.add(new THREE.Mesh(geo, pathMat));
+        const smoothPts = smoothPolylineXZ(p.points, 4);
+        const borderGeo = buildRoadRibbonGeometry(smoothPts, 3.35, 0.064);
+        if (borderGeo) terrainGroup.add(new THREE.Mesh(borderGeo, trailYellowBorderMat));
+
+        const fillGeo = buildRoadRibbonGeometry(smoothPts, 2.05, 0.072);
+        if (fillGeo) terrainGroup.add(new THREE.Mesh(fillGeo, trailFillMat));
+
+        // Crisp center dashed trail markings so every footpath is clearly marked!
+        const dashGeo = buildDashedTrailGeometry(smoothPts, 0.42, 2.6, 2.2, 0.08);
+        if (dashGeo) terrainGroup.add(new THREE.Mesh(dashGeo, trailDashMat));
+
+        // Subtle circular trailhead waypoint rings at footpath start & end
+        for (const endIdx of [0, smoothPts.length - 1]) {
+          const [ex, ez] = smoothPts[endIdx];
+          const outerDot = new THREE.Mesh(new THREE.CircleGeometry(1.75, 16), trailNodeOuterMat);
+          outerDot.rotation.x = -Math.PI / 2;
+          outerDot.position.set(ex, 0.076, ez);
+          terrainGroup.add(outerDot);
+
+          const innerDot = new THREE.Mesh(new THREE.CircleGeometry(0.95, 14), trailNodeInnerMat);
+          innerDot.rotation.x = -Math.PI / 2;
+          innerDot.position.set(ex, 0.082, ez);
+          terrainGroup.add(innerDot);
+        }
       }
 
-      // 4. Real Pokémon GO Roads: Smooth Blue-Slate Asphalt + Bright Pale Butter-Yellow Outer Outlines
-      const yellowEdgeMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-      const asphaltMat = new THREE.MeshStandardMaterial({ color: 0x3b4d66, roughness: 0.78, metalness: 0.04 });
-      const centerLineMat = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      // 4. Iconic 1-to-1 Pokémon GO Roads: Luminous Teal-Green Roads + Electric Lemon-Yellow Outer Outlines!
+      const yellowEdgeMat = new THREE.MeshBasicMaterial({ color: 0xeeff62 });
+      const roadTealMat = new THREE.MeshBasicMaterial({ color: 0x3f9a8a });
+      const centerLineMat = new THREE.MeshBasicMaterial({ color: 0xf6ff8e });
 
       for (const road of data.roads) {
-        // Outer iconic Pokémon GO pale-yellow road curb
-        const borderGeo = buildRoadRibbonGeometry(road.points, road.width + 1.55, 0.082);
+        const smoothRoad = road.points.length >= 4 ? smoothPolylineXZ(road.points, 3) : road.points;
+        // Signature bright lemon-yellow road curb borders (matching screenshot 1-to-1!)
+        const borderGeo = buildRoadRibbonGeometry(smoothRoad, road.width + 2.25, 0.088);
         if (borderGeo) terrainGroup.add(new THREE.Mesh(borderGeo, yellowEdgeMat));
 
-        // Cool blue-slate road surface
-        const asphaltGeo = buildRoadRibbonGeometry(road.points, road.width, 0.102);
+        // Classic teal-green Pokémon GO road interior
+        const asphaltGeo = buildRoadRibbonGeometry(smoothRoad, road.width, 0.102);
         if (asphaltGeo) {
-          const asphaltMesh = new THREE.Mesh(asphaltGeo, asphaltMat);
-          asphaltMesh.receiveShadow = true;
-          terrainGroup.add(asphaltMesh);
+          terrainGroup.add(new THREE.Mesh(asphaltGeo, roadTealMat));
         }
 
-        // Crisp slender center stripe on major boulevards/avenues
+        // Crisp luminous yellow lane divider on major avenues & curved boulevards
         if (road.isMajor) {
-          const lineGeo = buildRoadRibbonGeometry(road.points, 0.4, 0.118);
+          const lineGeo = buildRoadRibbonGeometry(smoothRoad, 0.52, 0.114);
           if (lineGeo) terrainGroup.add(new THREE.Mesh(lineGeo, centerLineMat));
         }
       }
 
-      // 5. Iconic 1-to-1 Pokémon GO 3D Buildings (bright seafoam-mint roofs, cool turquoise walls, luminous white-aqua rim outlines!)
+      // 4B. Crisp Roundabout Intersections (teal loop + bright yellow inner/outer borders + mint center!)
+      if (data.roundabouts && data.roundabouts.length > 0) {
+        const islandMat = new THREE.MeshBasicMaterial({ color: 0xdffce0 });
+        for (const rb of data.roundabouts) {
+          const outerYellow = new THREE.Mesh(new THREE.CircleGeometry(rb.radius + 1.25, 28), yellowEdgeMat);
+          outerYellow.rotation.x = -Math.PI / 2;
+          outerYellow.position.set(rb.x, 0.094, rb.z);
+          terrainGroup.add(outerYellow);
+
+          const roadRing = new THREE.Mesh(new THREE.CircleGeometry(rb.radius, 28), roadTealMat);
+          roadRing.rotation.x = -Math.PI / 2;
+          roadRing.position.set(rb.x, 0.108, rb.z);
+          terrainGroup.add(roadRing);
+
+          const innerYellow = new THREE.Mesh(new THREE.CircleGeometry(rb.radius * 0.52, 24), yellowEdgeMat);
+          innerYellow.rotation.x = -Math.PI / 2;
+          innerYellow.position.set(rb.x, 0.116, rb.z);
+          terrainGroup.add(innerYellow);
+
+          const centerIsland = new THREE.Mesh(new THREE.CircleGeometry(rb.radius * 0.36, 22), islandMat);
+          centerIsland.rotation.x = -Math.PI / 2;
+          centerIsland.position.set(rb.x, 0.122, rb.z);
+          terrainGroup.add(centerIsland);
+        }
+      }
+
+      // 5. Crisp Pastel Mint-Aqua Architectural Building Footprints (clean low-relief slabs like classic Pokémon GO!)
       const bldgRoofMat = new THREE.MeshStandardMaterial({
-        color: 0x8cf0df,
-        roughness: 0.36,
-        metalness: 0.06,
+        color: 0x99f5e4,
+        emissive: 0x5eead4,
+        emissiveIntensity: 0.16,
+        roughness: 0.35,
+        metalness: 0.02,
       });
       const bldgWallMat = new THREE.MeshStandardMaterial({
-        color: 0x43c6b9,
-        roughness: 0.44,
-        metalness: 0.06,
+        color: 0x59d8c6,
+        roughness: 0.45,
+        metalness: 0.02,
         transparent: true,
-        opacity: 0.9,
+        opacity: 0.94,
       });
       const bldgEdgeMat = new THREE.LineBasicMaterial({
-        color: 0xeafffb,
+        color: 0xf0fffd,
         transparent: true,
-        opacity: 0.88,
+        opacity: 0.92,
       });
 
       for (const b of data.buildings) {
         const shape = buildPolygonShape(b.polygon);
         if (!shape) continue;
         try {
+          const slabHeight = Math.max(0.85, Math.min(2.6, b.height * 0.36));
           const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
-            depth: b.height * 0.56,
+            depth: slabHeight,
             bevelEnabled: false,
           });
           extrudeGeo.rotateX(-Math.PI / 2);
           const mesh = new THREE.Mesh(extrudeGeo, [bldgRoofMat, bldgWallMat]);
           mesh.position.y = 0.05;
-          mesh.castShadow = !isSoftwareGl;
-          mesh.receiveShadow = true;
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
           terrainGroup.add(mesh);
 
-          // Crisp white-aqua Pokémon GO architectural roof/edge outline
+          // Crisp luminous white-aqua architectural edge outline
           const edgeGeo = new THREE.EdgesGeometry(extrudeGeo, 25);
           const outline = new THREE.LineSegments(edgeGeo, bldgEdgeMat);
-          outline.position.y = 0.055;
+          outline.position.y = 0.056;
           terrainGroup.add(outline);
         } catch {
           // Skip degenerate OSM footprints safely
@@ -861,15 +1035,145 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
       accent: FloatingTag['accent'];
     }> = [];
 
+    // Cached references for zero-traversal 60 FPS animations!
+    const animatedStops: Array<{ head?: THREE.Object3D; outerBeacon?: THREE.Mesh; idx: number }> = [];
+    const animatedGyms: Array<{ pinnacle?: THREE.Object3D; aura?: THREE.Object3D; beam?: THREE.Mesh; idx: number }> = [];
+    const animatedSpawns: Array<{
+      model?: THREE.Object3D;
+      sparkles?: THREE.Object3D;
+      ripple?: THREE.Mesh;
+      rippleOuter?: THREE.Mesh;
+      idx: number;
+    }> = [];
+
+    const animatedRouteDots: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+
     const rebuildEntities = () => {
       disposeGroup(entitiesGroup);
+      disposeGroup(routeTrailsGroup);
       entityTrackers.length = 0;
+      animatedStops.length = 0;
+      animatedGyms.length = 0;
+      animatedSpawns.length = 0;
+      animatedRouteDots.length = 0;
 
       const s = stateRef.current;
       const nowMs = Date.now();
       const { lat: oLat, lng: oLng } = originRef.current;
 
+      // Marked Pokémon GO Walking Route Trails connecting PokéStops & Gyms!
+      if (s.showMarkedRoutes) {
+        const landmarkNodes: Array<{ x: number; z: number; kind: 'stop' | 'gym' }> = [];
+        for (const st of s.stops) {
+          const [x, z] = latLngToWorldXZ(st.lat, st.lng, oLat, oLng);
+          if (Math.hypot(x - playerPos.x, z - playerPos.z) <= 230) {
+            landmarkNodes.push({ x, z, kind: 'stop' });
+          }
+        }
+        for (const gm of s.gyms) {
+          const [x, z] = latLngToWorldXZ(gm.lat, gm.lng, oLat, oLng);
+          if (Math.hypot(x - playerPos.x, z - playerPos.z) <= 230) {
+            landmarkNodes.push({ x, z, kind: 'gym' });
+          }
+        }
+
+        // Build a nearest-neighbor scenic walking loop starting near the Trainer through up to 7 landmarks
+        if (landmarkNodes.length >= 2) {
+          const remaining = [...landmarkNodes];
+          const routePts: [number, number][] = [];
+          let curX = playerPos.x;
+          let curZ = playerPos.z;
+          while (remaining.length > 0 && routePts.length < 7) {
+            let bestIdx = 0;
+            let bestDist = Infinity;
+            for (let i = 0; i < remaining.length; i++) {
+              const d = Math.hypot(remaining[i].x - curX, remaining[i].z - curZ);
+              if (d < bestDist) {
+                bestDist = d;
+                bestIdx = i;
+              }
+            }
+            const next = remaining.splice(bestIdx, 1)[0];
+            routePts.push([next.x, next.z]);
+            curX = next.x;
+            curZ = next.z;
+          }
+
+          if (routePts.length >= 2) {
+            const smoothRoute = smoothPolylineXZ(routePts, 6);
+
+            // Soft glowing cyan-white trail halo ribbon
+            const routeHaloGeo = buildRoadRibbonGeometry(smoothRoute, 2.8, 0.2);
+            if (routeHaloGeo) {
+              routeTrailsGroup.add(
+                new THREE.Mesh(
+                  routeHaloGeo,
+                  new THREE.MeshBasicMaterial({
+                    color: 0x38bdf8,
+                    transparent: true,
+                    opacity: 0.34,
+                    depthWrite: false,
+                  }),
+                ),
+              );
+            }
+
+            // Crisp bright blue-cyan & white dashed marked Route Trail strip (classic Pokémon GO Route line!)
+            const routeDashGeo = buildDashedTrailGeometry(smoothRoute, 1.05, 3.2, 2.1, 0.22);
+            if (routeDashGeo) {
+              routeTrailsGroup.add(
+                new THREE.Mesh(
+                  routeDashGeo,
+                  new THREE.MeshBasicMaterial({
+                    color: 0x0284c7,
+                    transparent: true,
+                    opacity: 0.88,
+                    depthWrite: false,
+                  }),
+                ),
+              );
+            }
+
+            const routeCoreDashGeo = buildDashedTrailGeometry(smoothRoute, 0.42, 3.0, 2.3, 0.24);
+            if (routeCoreDashGeo) {
+              routeTrailsGroup.add(
+                new THREE.Mesh(
+                  routeCoreDashGeo,
+                  new THREE.MeshBasicMaterial({
+                    color: 0xe0f2fe,
+                    transparent: true,
+                    opacity: 0.96,
+                    depthWrite: false,
+                  }),
+                ),
+              );
+            }
+
+            // Animated glowing breadcrumb beads spaced evenly along the marked walking trail
+            const dotGeo = new THREE.CircleGeometry(0.62, 12);
+            const step = Math.max(1, Math.floor(smoothRoute.length / 18));
+            for (let i = 0; i < smoothRoute.length; i += step) {
+              const [dx, dz] = smoothRoute[i];
+              const dot = new THREE.Mesh(
+                dotGeo,
+                new THREE.MeshBasicMaterial({
+                  color: 0xfef08a,
+                  transparent: true,
+                  opacity: 0.92,
+                  depthWrite: false,
+                }),
+              );
+              dot.rotation.x = -Math.PI / 2;
+              dot.position.set(dx, 0.26, dz);
+              routeTrailsGroup.add(dot);
+              animatedRouteDots.push({ mesh: dot, phase: i * 0.45 });
+            }
+          }
+        }
+      }
+
       // 3D Pokémon GO PokéStops
+      let entIdx = 0;
       for (const stop of s.stops) {
         const [x, z] = latLngToWorldXZ(stop.lat, stop.lng, oLat, oLng);
         const onCooldown = nowMs - (s.spunStopTimes[stop.id] ?? 0) < 5 * 60_000;
@@ -877,6 +1181,11 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         const mesh = buildPokeStop3D(stop.id, inRange, onCooldown);
         mesh.position.set(x, 0, z);
         entitiesGroup.add(mesh);
+        animatedStops.push({
+          head: mesh.getObjectByName('pokestop_head'),
+          outerBeacon: mesh.getObjectByName('pokestop_beacon_outer') as THREE.Mesh | undefined,
+          idx: entIdx++,
+        });
       }
 
       // Tall 3D Gym & Raid Towers (ONLY show crisp countdown badge when an Active Raid or Egg is present — authentic Pokémon GO cleanliness!)
@@ -885,6 +1194,12 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         const mesh = buildGymTower3D(gym, nowMs);
         mesh.position.set(x, 0, z);
         entitiesGroup.add(mesh);
+        animatedGyms.push({
+          pinnacle: mesh.getObjectByName('gym_pinnacle'),
+          aura: mesh.getObjectByName('raid_aura_ring'),
+          beam: mesh.getObjectByName('gym_beam') as THREE.Mesh | undefined,
+          idx: entIdx++,
+        });
 
         const raid = gym.raid;
         const isEgg = Boolean(raid && raid.eggHatchesAt > nowMs);
@@ -926,16 +1241,24 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         mesh.position.set(x, 0, z);
         mesh.rotation.y = Math.atan2(playerPos.x - x, playerPos.z - z);
         entitiesGroup.add(mesh);
+        const model = mesh.getObjectByName('wild_model');
+        animatedSpawns.push({
+          model,
+          sparkles: model?.getObjectByName('animated_shiny_sparkles'),
+          ripple: mesh.getObjectByName('spawn_ripple') as THREE.Mesh | undefined,
+          rippleOuter: mesh.getObjectByName('spawn_ripple_outer') as THREE.Mesh | undefined,
+          idx: entIdx++,
+        });
       }
 
       builtEntitiesVer = entitiesVersionRef.current;
     };
 
-    // Camera Orbit, Zoom, Pinch-to-Zoom & Tap Raycasting
-    let cameraYaw = 0.22;
-    let targetYaw = 0.22;
-    let cameraDist = 47;
-    let targetDist = 47;
+    // Camera Orbit, Zoom, Pinch-to-Zoom & Tap Raycasting (sweeping cartographic Pokémon GO overview!)
+    let cameraYaw = 0.28;
+    let targetYaw = 0.28;
+    let cameraDist = 56;
+    let targetDist = 56;
     let dragging = false;
     let pointerDownX = 0;
     let pointerDownY = 0;
@@ -1036,7 +1359,7 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      targetDist = THREE.MathUtils.clamp(targetDist + e.deltaY * 0.04, 28, 84);
+      targetDist = THREE.MathUtils.clamp(targetDist + e.deltaY * 0.04, 26, 96);
     };
 
     // Two-finger pinch-to-zoom on touch screens (like real Pokémon GO!)
@@ -1057,7 +1380,7 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         );
         const delta = lastPinchDist - dist;
         lastPinchDist = dist;
-        targetDist = THREE.MathUtils.clamp(targetDist + delta * 0.14, 28, 84);
+        targetDist = THREE.MathUtils.clamp(targetDist + delta * 0.14, 26, 96);
       }
     };
     const onTouchEnd = (e: TouchEvent) => {
@@ -1074,10 +1397,12 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
     renderer.domElement.addEventListener('touchmove', onTouchMove, { passive: true });
     renderer.domElement.addEventListener('touchend', onTouchEnd, { passive: true });
 
-    // Animation Loop
+    // Animation Loop (auto-pauses cleanly whenever a full-screen overlay/catch/battle is open or tab is hidden!)
     let frameId = 0;
     let disposed = false;
+    let loopRunning = false;
     let lastTagPush = 0;
+    let lastTagSignature = '';
     const clock = new THREE.Clock();
     const projVec = new THREE.Vector3();
 
@@ -1104,9 +1429,15 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
 
     const tick = () => {
       if (disposed) return;
+      const s = stateRef.current;
+      // Pause background WebGL rendering completely while covered by full-screen modal or hidden tab!
+      if (s.paused || (typeof document !== 'undefined' && document.hidden)) {
+        loopRunning = false;
+        return;
+      }
+      loopRunning = true;
       const dt = Math.min(0.08, clock.getDelta());
       const elapsed = clock.getElapsedTime();
-      const s = stateRef.current;
 
       if (builtFeaturesVer !== featuresVersionRef.current) rebuildTerrain();
       if (builtEntitiesVer !== entitiesVersionRef.current) rebuildEntities();
@@ -1115,6 +1446,12 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         trainerGroup.remove(trainerMesh);
         trainerMesh = buildTrainerAvatar3D(s.playerTeam);
         trainerGroup.add(trainerMesh);
+        trainerLimbs = {
+          legL: trainerMesh.getObjectByName('leg_left'),
+          legR: trainerMesh.getObjectByName('leg_right'),
+          armL: trainerMesh.getObjectByName('arm_left'),
+          armR: trainerMesh.getObjectByName('arm_right'),
+        };
       }
 
       // Keep water shimmering smoothly across lakes & rivers
@@ -1179,7 +1516,7 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         const dirZ = -cosY * normFwd - sinY * normRight;
 
         const isSprinting = heldCodes.has('ShiftLeft') || heldCodes.has('ShiftRight');
-        const walkSpeedMps = (isSprinting ? 26 : 16.5) * inputMag;
+        const walkSpeedMps = (isSprinting ? 40 : 25) * inputMag;
         const stepX = dirX * walkSpeedMps * dt;
         const stepZ = dirZ * walkSpeedMps * dt;
 
@@ -1192,10 +1529,10 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         let diff = desiredHeading - playerHeading;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
-        playerHeading += diff * Math.min(1, dt * 12);
-        walkActivity = Math.min(1, walkActivity + dt * 6);
+        playerHeading += diff * Math.min(1, dt * 15);
+        walkActivity = Math.min(1, walkActivity + dt * 8);
 
-        if (nowPerfMove - lastKeyFlushMs >= 75) {
+        if (nowPerfMove - lastKeyFlushMs >= 90) {
           flushKeyMovementToGps(nowPerfMove);
         }
       } else {
@@ -1216,16 +1553,16 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         if (moveDist > 60) {
           playerPos.set(targetX, 0, targetZ);
         } else if (nowPerfMove >= keyReleaseGraceUntil && moveDist > 0.08) {
-          playerPos.x = THREE.MathUtils.damp(playerPos.x, targetX, 6.5, dt);
-          playerPos.z = THREE.MathUtils.damp(playerPos.z, targetZ, 6.5, dt);
+          playerPos.x = THREE.MathUtils.damp(playerPos.x, targetX, 8.5, dt);
+          playerPos.z = THREE.MathUtils.damp(playerPos.z, targetZ, 8.5, dt);
           const desiredHeading = Math.atan2(dx, dz);
           let diff = desiredHeading - playerHeading;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          playerHeading += diff * Math.min(1, dt * 10);
-          walkActivity = Math.min(1, walkActivity + dt * 5);
+          playerHeading += diff * Math.min(1, dt * 13);
+          walkActivity = Math.min(1, walkActivity + dt * 6);
         } else {
-          walkActivity = Math.max(0, walkActivity - dt * 5);
+          walkActivity = Math.max(0, walkActivity - dt * 6);
         }
       }
 
@@ -1246,103 +1583,96 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         cloud.lookAt(0, ud.baseY, 0);
       });
 
-      // Trainer walking stride + idle breathing
-      const stride = Math.sin(elapsed * 11) * 0.65 * walkActivity;
-      const legL = trainerMesh.getObjectByName('leg_left');
-      const legR = trainerMesh.getObjectByName('leg_right');
-      const armL = trainerMesh.getObjectByName('arm_left');
-      const armR = trainerMesh.getObjectByName('arm_right');
-      if (legL) legL.rotation.x = stride;
-      if (legR) legR.rotation.x = -stride;
-      if (armL) armL.rotation.x = -stride * 0.8;
-      if (armR) armR.rotation.x = stride * 0.8;
-      trainerMesh.position.y = Math.abs(Math.sin(elapsed * 11)) * 0.14 * walkActivity;
+      // Trainer walking stride + idle breathing (cached limb refs — zero scene traversal!)
+      const stride = Math.sin(elapsed * 13.5) * 0.68 * walkActivity;
+      if (trainerLimbs.legL) trainerLimbs.legL.rotation.x = stride;
+      if (trainerLimbs.legR) trainerLimbs.legR.rotation.x = -stride;
+      if (trainerLimbs.armL) trainerLimbs.armL.rotation.x = -stride * 0.8;
+      if (trainerLimbs.armR) trainerLimbs.armR.rotation.x = stride * 0.8;
+      trainerMesh.position.y = Math.abs(Math.sin(elapsed * 13.5)) * 0.14 * walkActivity;
 
       // Iconic Pokémon GO Pulsing Pink-Magenta Radar Wave + Trailing Echo
-      const pulseT = (elapsed * 0.41) % 1;
+      const pulseT = (elapsed * 0.45) % 1;
       const pulseRadius = 2.0 + pulseT * (ACTION_RADIUS - 2.3);
       radarPulse.scale.setScalar(pulseRadius);
       (radarPulse.material as THREE.MeshBasicMaterial).opacity = Math.sin(pulseT * Math.PI) * 0.72;
 
-      const echoT = (elapsed * 0.41 + 0.86) % 1;
+      const echoT = (elapsed * 0.45 + 0.86) % 1;
       const echoRadius = 2.0 + echoT * (ACTION_RADIUS - 2.3);
       radarEcho.scale.setScalar(echoRadius);
       (radarEcho.material as THREE.MeshBasicMaterial).opacity = Math.sin(echoT * Math.PI) * 0.36;
 
-      // Animate 3D PokéStops, Gym/Raid Towers, and Wild Pokémon
-      entitiesGroup.children.forEach((child, idx) => {
-        const kind = child.userData?.kind;
-        if (kind === 'stop') {
-          const head = child.getObjectByName('pokestop_head');
-          if (head) {
-            head.rotation.y = elapsed * 1.35 + idx;
-            head.position.y = 8.85 + Math.sin(elapsed * 2.2 + idx) * 0.38;
-          }
-          const outerBeacon = child.getObjectByName('pokestop_beacon_outer') as THREE.Mesh | undefined;
-          if (outerBeacon && outerBeacon.isMesh) {
-            const bt = (elapsed * 0.6 + idx * 0.2) % 1;
-            outerBeacon.scale.setScalar(0.85 + bt * 0.45);
-            (outerBeacon.material as THREE.MeshBasicMaterial).opacity = (1 - bt) * 0.55;
-          }
-        } else if (kind === 'gym') {
-          const pinnacle = child.getObjectByName('gym_pinnacle');
-          if (pinnacle) {
-            pinnacle.rotation.y = elapsed * 0.72 + idx;
-            pinnacle.position.y = 14.3 + Math.sin(elapsed * 2.0 + idx) * 0.48;
-          }
-          const aura = child.getObjectByName('raid_aura_ring');
-          if (aura) aura.rotation.z = elapsed * 1.8;
-          const beam = child.getObjectByName('gym_beam') as THREE.Mesh | undefined;
-          if (beam && beam.isMesh) {
-            (beam.material as THREE.MeshBasicMaterial).opacity = 0.14 + Math.sin(elapsed * 3.0 + idx) * 0.06;
-          }
-        } else if (kind === 'spawn') {
-          const model = child.getObjectByName('wild_model');
-          if (model) {
-            model.position.y = Math.abs(Math.sin(elapsed * 2.5 + idx * 1.3)) * 0.3;
-            const sparkles = model.getObjectByName('animated_shiny_sparkles');
-            if (sparkles) {
-              sparkles.rotation.y = elapsed * 1.8 + idx;
-              sparkles.children.forEach((star) => {
-                const phase = (star.userData?.phase as number) ?? 0;
-                const baseY = (star.userData?.baseY as number) ?? 0.8;
-                star.position.y = baseY + Math.sin(elapsed * 3.8 + phase) * 0.16;
-                const pulse = 0.75 + Math.abs(Math.sin(elapsed * 4.5 + phase)) * 0.75;
-                star.scale.set(0.75 * pulse, 1.65 * pulse, 0.75 * pulse);
-              });
+      // Animate 3D PokéStops, Gym/Raid Towers, and Wild Pokémon via cached refs (0 getObjectByName calls!)
+      for (const st of animatedStops) {
+        if (st.head) {
+          st.head.rotation.y = elapsed * 1.35 + st.idx;
+          st.head.position.y = 8.85 + Math.sin(elapsed * 2.2 + st.idx) * 0.38;
+        }
+        if (st.outerBeacon) {
+          const bt = (elapsed * 0.6 + st.idx * 0.2) % 1;
+          st.outerBeacon.scale.setScalar(0.85 + bt * 0.45);
+          (st.outerBeacon.material as THREE.MeshBasicMaterial).opacity = (1 - bt) * 0.55;
+        }
+      }
+      for (const gm of animatedGyms) {
+        if (gm.pinnacle) {
+          gm.pinnacle.rotation.y = elapsed * 0.72 + gm.idx;
+          gm.pinnacle.position.y = 14.3 + Math.sin(elapsed * 2.0 + gm.idx) * 0.48;
+        }
+        if (gm.aura) gm.aura.rotation.z = elapsed * 1.8;
+        if (gm.beam) {
+          (gm.beam.material as THREE.MeshBasicMaterial).opacity = 0.14 + Math.sin(elapsed * 3.0 + gm.idx) * 0.06;
+        }
+      }
+      for (const sp of animatedSpawns) {
+        if (sp.model) {
+          sp.model.position.y = Math.abs(Math.sin(elapsed * 2.5 + sp.idx * 1.3)) * 0.3;
+          if (sp.sparkles) {
+            sp.sparkles.rotation.y = elapsed * 1.8 + sp.idx;
+            for (const star of sp.sparkles.children) {
+              const phase = (star.userData?.phase as number) ?? 0;
+              const baseY = (star.userData?.baseY as number) ?? 0.8;
+              star.position.y = baseY + Math.sin(elapsed * 3.8 + phase) * 0.16;
+              const pulse = 0.75 + Math.abs(Math.sin(elapsed * 4.5 + phase)) * 0.75;
+              star.scale.set(0.75 * pulse, 1.65 * pulse, 0.75 * pulse);
             }
           }
-          const ripple = child.getObjectByName('spawn_ripple') as THREE.Mesh | undefined;
-          if (ripple && ripple.isMesh) {
-            const rt = (elapsed * 0.72 + idx * 0.23) % 1;
-            ripple.scale.setScalar(0.65 + rt * 1.25);
-            (ripple.material as THREE.MeshBasicMaterial).opacity = (1 - rt) * 0.92;
-          }
-          const rippleOuter = child.getObjectByName('spawn_ripple_outer') as THREE.Mesh | undefined;
-          if (rippleOuter && rippleOuter.isMesh) {
-            const rt2 = (elapsed * 0.72 + idx * 0.23 + 0.5) % 1;
-            rippleOuter.scale.setScalar(0.65 + rt2 * 1.25);
-            (rippleOuter.material as THREE.MeshBasicMaterial).opacity = (1 - rt2) * 0.72;
-          }
         }
-      });
+        if (sp.ripple) {
+          const rt = (elapsed * 0.72 + sp.idx * 0.23) % 1;
+          sp.ripple.scale.setScalar(0.65 + rt * 1.25);
+          (sp.ripple.material as THREE.MeshBasicMaterial).opacity = (1 - rt) * 0.92;
+        }
+        if (sp.rippleOuter) {
+          const rt2 = (elapsed * 0.72 + sp.idx * 0.23 + 0.5) % 1;
+          sp.rippleOuter.scale.setScalar(0.65 + rt2 * 1.25);
+          (sp.rippleOuter.material as THREE.MeshBasicMaterial).opacity = (1 - rt2) * 0.72;
+        }
+      }
 
-      // Sweeping Oblique 1-to-1 Pokémon GO Camera (~34° pitch showing horizon azure sky + drifting clouds!)
+      // Gently pulse breadcrumb trail markers along marked walking routes
+      for (const rd of animatedRouteDots) {
+        const wave = 0.65 + 0.45 * Math.sin(elapsed * 3.4 - rd.phase);
+        rd.mesh.scale.setScalar(wave);
+        (rd.mesh.material as THREE.MeshBasicMaterial).opacity = 0.45 + 0.5 * wave;
+      }
+
+      // Sweeping Classic Pokémon GO Cartographic Oblique Camera (~41° pitch showcasing city grid, trails & turquoise horizon!)
       cameraYaw = THREE.MathUtils.damp(cameraYaw, targetYaw, 8, dt);
       cameraDist = THREE.MathUtils.damp(cameraDist, targetDist, 8, dt);
-      const camHeight = cameraDist * 0.6;
-      const horizDist = cameraDist * 0.94;
+      const camHeight = cameraDist * 0.78;
+      const horizDist = cameraDist * 0.88;
 
       camera.position.set(
         playerPos.x + Math.sin(cameraYaw) * horizDist,
         camHeight,
         playerPos.z + Math.cos(cameraYaw) * horizDist,
       );
-      // Look smoothly ahead of the Trainer so the upper ~26% showcases the blue sky, clouds & Gym skyline!
+      // Look ahead across the yellow-bordered grid & marked trails with a bright cyan sky band at the top
       camera.lookAt(
-        playerPos.x - Math.sin(cameraYaw) * 14,
-        5.4,
-        playerPos.z - Math.cos(cameraYaw) * 14,
+        playerPos.x - Math.sin(cameraYaw) * 20,
+        2.6,
+        playerPos.z - Math.cos(cameraYaw) * 20,
       );
 
       // Update live rotating Pokémon GO Compass needle with zero React re-renders
@@ -1353,14 +1683,15 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
 
       renderer.render(scene, camera);
 
-      // Update projected Active Raid / Raid Egg badges (~8Hz so React never thrashes)
+      // Update projected Active Raid / Raid Egg badges (~5Hz with diff guard so React only renders on real change!)
       const nowPerf = performance.now();
-      if (nowPerf - lastTagPush > 130) {
+      if (nowPerf - lastTagPush > 190) {
         lastTagPush = nowPerf;
         const cw = container.clientWidth || width;
         const ch = container.clientHeight || height;
         const nextTags: FloatingTag[] = [];
         const nowMs = Date.now();
+        let sig = '';
 
         for (const tr of entityTrackers) {
           projVec.set(tr.obj.position.x, tr.yOffset, tr.obj.position.z);
@@ -1382,22 +1713,41 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
             subtitle = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
           }
 
+          const rx = Math.round(sx);
+          const ry = Math.round(sy);
+          sig += `${tr.id}:${rx},${ry},${subtitle}|`;
           nextTags.push({
             id: tr.id,
             kind: tr.kind,
-            x: Math.round(sx),
-            y: Math.round(sy),
+            x: rx,
+            y: ry,
             title: tr.title,
             subtitle,
             accent: tr.accent,
           });
         }
-        setFloatingTags(nextTags);
+        if (sig !== lastTagSignature) {
+          lastTagSignature = sig;
+          setFloatingTags(nextTags);
+        }
       }
 
       if (isSoftwareGl) afterDraw(tick);
       else frameId = requestAnimationFrame(tick);
     };
+
+    const resumeLoop = () => {
+      if (disposed || loopRunning) return;
+      if (stateRef.current.paused || (typeof document !== 'undefined' && document.hidden)) return;
+      clock.getDelta(); // reset delta so there is zero time jump on resume
+      tick();
+    };
+    resumeLoopRef.current = resumeLoop;
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) resumeLoop();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     tick();
 
@@ -1416,6 +1766,7 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', onResize);
       window.visualViewport?.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown);
@@ -1429,6 +1780,7 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
       renderer.domElement.removeEventListener('touchmove', onTouchMove);
       renderer.domElement.removeEventListener('touchend', onTouchEnd);
       disposeGroup(terrainGroup);
+      disposeGroup(routeTrailsGroup);
       disposeGroup(entitiesGroup);
       disposeGroup(trainerGroup);
       disposeGroup(cloudsGroup);
@@ -1499,7 +1851,7 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
   };
 
   return (
-    <div className="relative w-full h-full overflow-hidden bg-[#7de67d]">
+    <div className="relative w-full h-full overflow-hidden bg-[#b5f396]">
       {/* Live 1-to-1 3D Pokémon GO World Canvas */}
       <div ref={mountRef} className="w-full h-full touch-none cursor-grab active:cursor-grabbing" />
 
@@ -1567,6 +1919,24 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
         >
           <Crosshair className="w-5 h-5" />
         </button>
+
+        {/* Marked Trails / Routes Toggle Button */}
+        <button
+          type="button"
+          onClick={() => {
+            haptics.tap();
+            setShowMarkedRoutes((v) => !v);
+          }}
+          title={lang === 'he' ? 'הצג/הסתר מסלולי שבילים מסומנים' : 'Toggle Marked Route Trails'}
+          aria-label={lang === 'he' ? 'שבילים מסומנים' : 'Marked Trails'}
+          className={`w-11 h-11 rounded-full border-2 border-white shadow-[0_4px_14px_rgba(15,23,42,0.22)] flex items-center justify-center active:scale-90 transition-all ${
+            showMarkedRoutes
+              ? 'bg-sky-500 text-white'
+              : 'bg-white/94 text-slate-500'
+          }`}
+        >
+          <Route className="w-5 h-5" />
+        </button>
       </div>
 
       {/* Mobile-First Ergonomic 360° Virtual Analog Thumb Joystick (Lower-Left Thumb Zone when Explorer Walk Mode is active) */}
@@ -1582,10 +1952,10 @@ export const WorldMap3D: React.FC<WorldMap3DProps> = ({
             onPointerUp={handleJoystickRelease}
             onPointerCancel={handleJoystickRelease}
             aria-label={lang === 'he' ? 'ג׳ויסטיק הליכה' : 'Walk Joystick'}
-            className={`w-24 h-24 rounded-full touch-none backdrop-blur-md border-2 shadow-[0_8px_24px_rgba(15,23,42,0.24)] relative flex items-center justify-center transition-colors ${
+            className={`w-24 h-24 rounded-full touch-none border-2 shadow-[0_8px_24px_rgba(15,23,42,0.24)] relative flex items-center justify-center transition-colors ${
               joystickActive
-                ? 'bg-white/45 border-white'
-                : 'bg-white/30 border-white/85'
+                ? 'bg-white/55 border-white'
+                : 'bg-white/38 border-white/85'
             }`}
           >
             {/* Subtle directional ticks */}

@@ -177,6 +177,10 @@ const STOP_NAMES = [
 
 const GYM_NAMES = [
   'Pewter Boulder Gym',
+  'Burned Tower Volcano Arena',
+  'Faraway Island Shrine',
+  'Sky Pillar Summit',
+  'Thrifty Megamart Haunt',
   'Cerulean Cascade Gym',
   'Vermilion Lightning Gym',
   'Saffron Psychic Citadel',
@@ -210,23 +214,106 @@ export function generateWorldAround(lat: number, lng: number, trainerLevel: numb
 
   const now = Date.now();
   const teams: TeamId[] = ['valor', 'mystic', 'instinct'];
-  const defenderPool = [6, 9, 59, 68, 94, 130, 131, 143, 149, 154, 157, 160, 181, 196, 197, 208, 212, 229, 248];
+  const defenderPool = [
+    6, 9, 59, 68, 94, 130, 131, 143, 149,
+    154, 157, 160, 181, 196, 197, 208, 212, 229, 248,
+    254, 257, 260, 282, 306, 330, 350, 373, 376,
+    389, 392, 395, 405, 407, 445, 448, 461, 464, 468, 473,
+    497, 500, 503, 530, 534, 553, 571, 609, 612, 635, 637,
+    724, 727, 730, 745, 760, 768, 778, 784,
+  ];
   const gyms: GymData[] = [];
 
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 7; i++) {
     const seed = `gym:${cellLat}:${cellLng}:${i}`;
-    const angle = (i / 3) * Math.PI * 2 + 0.45;
-    const dist = 0.00058 + seededHash(seed + 'd') * 0.00055;
+    const angle = (i / 7) * Math.PI * 2 + 0.25;
+    const dist = 0.00054 + seededHash(seed + 'd') * 0.00056;
     const gLat = lat + Math.cos(angle) * dist;
     const gLng = lng + Math.sin(angle) * dist * 1.15;
     const gymId = `gym_${cellLat}_${cellLng}_${i}`;
-    const gymName = GYM_NAMES[(Math.abs(cellLat) + i) % GYM_NAMES.length];
+    const gymName =
+      i === 0
+        ? 'Thrifty Megamart Haunt'
+        : i === 1
+          ? 'Sky Pillar Summit'
+          : i === 2
+            ? 'Burned Tower Volcano Arena'
+            : i === 3
+              ? 'Faraway Island Shrine'
+              : GYM_NAMES[(Math.abs(cellLat) + i) % GYM_NAMES.length];
     const defId = defenderPool[(Math.abs(cellLng) + i * 3) % defenderPool.length];
     const defSpecies = getSpecies(defId);
 
-    // Every sector has: Gym 0 = Active Armored Mewtwo ★5 Raid (CP 41,299), Gym 1 = Active Mewtwo EX Raid, Gym 2 = Counting-down ★5 Armored Mewtwo Raid Egg!
+    // Every sector has:
+    // Gym 0 = Active Mimikyu ★4 Alola Spooky Raid (CP 24,860 · Boosted Shiny Chance!)
+    // Gym 1 = Active Rayquaza ★5 Sky Pillar Raid (CP 49,808 · Hoenn Gen 3!)
+    // Gym 2 = Active Entei ★5 Volcanic Raid (CP 41,758 · Johto Gen 2!)
+    // Gym 3 = Active Mew ★5 Mythical Raid (CP 41,695 · Kanto Mythical!)
+    // Gym 4 = Active Armored Mewtwo ★5 Raid (CP 41,299)
+    // Gym 5 = Active Mewtwo EX Raid (CP 54,148)
+    // Gym 6 = Counting-down ★4 Mimikyu Raid Egg hatching in 35 seconds!
     let raid: RaidEncounterData | undefined;
     if (i === 0) {
+      raid = {
+        raidId: `mimikyu_t4_${cellLat}_${cellLng}`,
+        gymId,
+        gymName,
+        bossSpeciesId: 778,
+        tier: 4,
+        isExMewtwo: false,
+        eggHatchesAt: now - 60_000, // Hatched and active immediately!
+        endsAt: now + 45 * 60_000,
+        bossMaxHp: 1320,
+        bossCp: 24860,
+        lat: gLat,
+        lng: gLng,
+      };
+    } else if (i === 1) {
+      raid = {
+        raidId: `rayquaza_t5_${cellLat}_${cellLng}`,
+        gymId,
+        gymName,
+        bossSpeciesId: 384,
+        tier: 5,
+        isExMewtwo: false,
+        eggHatchesAt: now - 60_000,
+        endsAt: now + 45 * 60_000,
+        bossMaxHp: 1700,
+        bossCp: 49808,
+        lat: gLat,
+        lng: gLng,
+      };
+    } else if (i === 2) {
+      raid = {
+        raidId: `entei_t5_${cellLat}_${cellLng}`,
+        gymId,
+        gymName,
+        bossSpeciesId: 244,
+        tier: 5,
+        isExMewtwo: false,
+        eggHatchesAt: now - 60_000,
+        endsAt: now + 45 * 60_000,
+        bossMaxHp: 1680,
+        bossCp: 41758,
+        lat: gLat,
+        lng: gLng,
+      };
+    } else if (i === 3) {
+      raid = {
+        raidId: `mew_t5_${cellLat}_${cellLng}`,
+        gymId,
+        gymName,
+        bossSpeciesId: 151,
+        tier: 5,
+        isExMewtwo: false,
+        eggHatchesAt: now - 60_000,
+        endsAt: now + 45 * 60_000,
+        bossMaxHp: 1620,
+        bossCp: 41695,
+        lat: gLat,
+        lng: gLng,
+      };
+    } else if (i === 4) {
       raid = {
         raidId: `armored_mewtwo_${cellLat}_${cellLng}`,
         gymId,
@@ -234,14 +321,14 @@ export function generateWorldAround(lat: number, lng: number, trainerLevel: numb
         bossSpeciesId: 1500,
         tier: 5,
         isExMewtwo: false,
-        eggHatchesAt: now - 60_000, // Hatched and active immediately!
+        eggHatchesAt: now - 60_000,
         endsAt: now + 45 * 60_000,
         bossMaxHp: 1750,
         bossCp: 41299,
         lat: gLat,
         lng: gLng,
       };
-    } else if (i === 1) {
+    } else if (i === 5) {
       raid = {
         raidId: `ex_mewtwo_${cellLat}_${cellLng}`,
         gymId,
@@ -257,18 +344,18 @@ export function generateWorldAround(lat: number, lng: number, trainerLevel: numb
         lng: gLng,
       };
     } else {
-      // Live Tier 5 Raid Egg hatching into Armored Mewtwo in 35 seconds so the player can watch a real ★5 hatch!
+      // Live Tier 4 Raid Egg hatching into Mimikyu (Shiny eligible!) in 35 seconds!
       raid = {
-        raidId: `raid_egg_armored_${cellLat}_${cellLng}`,
+        raidId: `raid_egg_mimikyu_${cellLat}_${cellLng}`,
         gymId,
         gymName,
-        bossSpeciesId: 1500,
-        tier: 5,
+        bossSpeciesId: 778,
+        tier: 4,
         isExMewtwo: false,
         eggHatchesAt: now + 35_000,
         endsAt: now + 45 * 60_000,
-        bossMaxHp: 1750,
-        bossCp: 41299,
+        bossMaxHp: 1320,
+        bossCp: 24860,
         lat: gLat,
         lng: gLng,
       };
@@ -302,12 +389,28 @@ export function generateWildSpawns(
   const now = Date.now();
   const spawns: WildSpawn[] = [];
 
-  // Prefer biome matches + iconic Kanto & Johto starters & rare spawns
+  // Prefer biome matches + iconic Kanto, Johto, Hoenn, Sinnoh, Unova & Alola starters & rare spawns
   const biomePool = POKEMON_151.filter((p) => p.rarity !== 'legendary' && p.rarity !== 'mythical' && p.biomes.includes(biome));
   const fullPool = POKEMON_151.filter((p) => p.rarity !== 'legendary' && p.rarity !== 'mythical');
+  const sinnohIconic = [
+    387, 390, 393, 396, 403, 406, 408, 410, 418, 425,
+    427, 442, 443, 446, 447, 453, 459, 479,
+  ];
+  const unovaIconic = [
+    495, 498, 501, 506, 522, 524, 529, 532, 543, 551,
+    554, 562, 570, 577, 595, 607, 610, 622, 624, 633, 636,
+  ];
+  const alolaIconic = [
+    722, 725, 728, 731, 736, 742, 744, 745, 747, 749,
+    753, 757, 759, 761, 767, 769, 774, 777, 778, 782,
+  ];
   const starterAndIconic = [
-    1, 4, 7, 25, 133, 92, 129, 147, 143, 131,
-    152, 155, 158, 175, 183, 196, 197, 212, 214, 246,
+    1, 4, 7, 25, 115, 133, 92, 129, 147, 143, 131,
+    152, 155, 158, 175, 183, 196, 197, 212, 214, 228, 246,
+    252, 255, 258, 280, 304, 328, 333, 349, 359, 371, 374,
+    387, 390, 393, 403, 443, 447, 448, 479,
+    495, 498, 501, 529, 532, 551, 570, 607, 610, 633, 636,
+    722, 725, 728, 744, 759, 767, 778, 782,
   ];
 
   for (let i = 0; i < count; i++) {
@@ -322,7 +425,17 @@ export function generateWildSpawns(
 
     let species: PokemonSpecies;
     const roll = Math.random();
-    if (i === 0 || (isLureBoosted && roll < 0.45) || roll < 0.22) {
+    // Guarantee Sinnoh (Gen 4), Unova (Gen 5), and Alola (Gen 7) wild spawns right around the trainer!
+    if (i < 2) {
+      const id = sinnohIconic[Math.floor(Math.random() * sinnohIconic.length)];
+      species = getSpecies(id);
+    } else if (i < 4) {
+      const id = unovaIconic[Math.floor(Math.random() * unovaIconic.length)];
+      species = getSpecies(id);
+    } else if (i === 4) {
+      const id = alolaIconic[Math.floor(Math.random() * alolaIconic.length)];
+      species = getSpecies(id);
+    } else if ((isLureBoosted && roll < 0.45) || roll < 0.32) {
       const id = starterAndIconic[Math.floor(Math.random() * starterAndIconic.length)];
       species = getSpecies(id);
     } else if (roll < 0.72 && biomePool.length > 0) {
@@ -445,6 +558,9 @@ export function createInitialDailyQuests(): DailyQuest[] {
     ...createShinyMewResearchQuests(),
     ...createShinyCelebiResearchQuests(),
     ...createHundoMimikyuResearchQuests(),
+    ...createShinyRayquazaResearchQuests(),
+    ...createShinyGiratinaResearchQuests(),
+    ...createShinyReshiramResearchQuests(),
   ];
 }
 
@@ -456,6 +572,15 @@ export const SHINY_CELEBI_FINALE_ID = 'celebi_shiny_encounter';
 
 export const HUNDO_MIMIKYU_TASK_IDS = ['mimikyu_hundo_catch', 'mimikyu_hundo_spin', 'mimikyu_hundo_battle'] as const;
 export const HUNDO_MIMIKYU_FINALE_ID = 'mimikyu_hundo_encounter';
+
+export const SHINY_RAYQUAZA_TASK_IDS = ['rayquaza_shiny_catch', 'rayquaza_shiny_spin', 'rayquaza_shiny_battle'] as const;
+export const SHINY_RAYQUAZA_FINALE_ID = 'rayquaza_shiny_encounter';
+
+export const SHINY_GIRATINA_TASK_IDS = ['giratina_shiny_catch', 'giratina_shiny_spin', 'giratina_shiny_battle'] as const;
+export const SHINY_GIRATINA_FINALE_ID = 'giratina_shiny_encounter';
+
+export const SHINY_RESHIRAM_TASK_IDS = ['reshiram_shiny_catch', 'reshiram_shiny_spin', 'reshiram_shiny_battle'] as const;
+export const SHINY_RESHIRAM_FINALE_ID = 'reshiram_shiny_encounter';
 
 export function createShinyMewResearchQuests(): DailyQuest[] {
   return [
@@ -644,6 +769,192 @@ export function createHundoMimikyuResearchQuests(): DailyQuest[] {
   ];
 }
 
+export function createShinyRayquazaResearchQuests(): DailyQuest[] {
+  return [
+    {
+      id: 'rayquaza_shiny_catch',
+      titleHe: 'תפוס 5 פוקימונים פראיים במחקר הואן',
+      titleEn: 'Catch 5 Wild Pokémon for Hoenn Sky Research',
+      type: 'catch',
+      category: 'shiny_rayquaza',
+      progress: 0,
+      target: 5,
+      rewardXp: 1500,
+      rewardStardust: 2200,
+      rewardCoins: 35,
+      claimed: false,
+    },
+    {
+      id: 'rayquaza_shiny_spin',
+      titleHe: 'סובב 2 תחנות PokéStop לאיתור עמוד השמיים',
+      titleEn: 'Spin 2 PokéStops to Chart Sky Pillar',
+      type: 'spin',
+      category: 'shiny_rayquaza',
+      progress: 0,
+      target: 2,
+      rewardXp: 1000,
+      rewardStardust: 1500,
+      rewardCoins: 25,
+      claimed: false,
+    },
+    {
+      id: 'rayquaza_shiny_battle',
+      titleHe: 'נצח בקרב מכון, מנהיג הואן או Raid',
+      titleEn: 'Win 1 Gym, Hoenn Leader, or Raid Battle',
+      type: 'battle',
+      category: 'shiny_rayquaza',
+      progress: 0,
+      target: 1,
+      rewardXp: 1800,
+      rewardStardust: 2500,
+      rewardCoins: 40,
+      claimed: false,
+    },
+    {
+      id: SHINY_RAYQUAZA_FINALE_ID,
+      titleHe: 'מפגש אגדי: תפוס את Rayquaza שייני ✨ (#384)',
+      titleEn: 'Legendary Encounter: Catch Shiny Rayquaza ✨ (#384)',
+      type: 'evolve',
+      category: 'shiny_rayquaza',
+      progress: 0,
+      target: 3,
+      rewardXp: 4000,
+      rewardStardust: 4000,
+      rewardCoins: 100,
+      claimed: false,
+      rewardEncounter: {
+        speciesId: 384,
+        isShiny: true,
+        level: 20,
+      },
+    },
+  ];
+}
+
+export function createShinyGiratinaResearchQuests(): DailyQuest[] {
+  return [
+    {
+      id: 'giratina_shiny_catch',
+      titleHe: 'תפוס 5 פוקימונים פראיים במחקר סינו (דור 4)',
+      titleEn: 'Catch 5 Wild Pokémon for Sinnoh Distortion Research',
+      type: 'catch',
+      category: 'shiny_giratina',
+      progress: 0,
+      target: 5,
+      rewardXp: 1500,
+      rewardStardust: 2200,
+      rewardCoins: 35,
+      claimed: false,
+    },
+    {
+      id: 'giratina_shiny_spin',
+      titleHe: 'סובב 2 תחנות PokéStop לאיתור שער עולם העיוותים',
+      titleEn: 'Spin 2 PokéStops to Locate the Distortion Portal',
+      type: 'spin',
+      category: 'shiny_giratina',
+      progress: 0,
+      target: 2,
+      rewardXp: 1000,
+      rewardStardust: 1500,
+      rewardCoins: 25,
+      claimed: false,
+    },
+    {
+      id: 'giratina_shiny_battle',
+      titleHe: 'נצח בקרב מכון, PvP או Raid בסינו',
+      titleEn: 'Win 1 Gym, PvP, or Raid Battle',
+      type: 'battle',
+      category: 'shiny_giratina',
+      progress: 0,
+      target: 1,
+      rewardXp: 1800,
+      rewardStardust: 2500,
+      rewardCoins: 40,
+      claimed: false,
+    },
+    {
+      id: SHINY_GIRATINA_FINALE_ID,
+      titleHe: 'מפגש אגדי (דור 4): תפוס את Giratina שייני ✨ (#487)',
+      titleEn: 'Gen 4 Legendary Encounter: Catch Shiny Giratina ✨ (#487)',
+      type: 'evolve',
+      category: 'shiny_giratina',
+      progress: 0,
+      target: 3,
+      rewardXp: 4000,
+      rewardStardust: 4000,
+      rewardCoins: 100,
+      claimed: false,
+      rewardEncounter: {
+        speciesId: 487,
+        isShiny: true,
+        level: 20,
+      },
+    },
+  ];
+}
+
+export function createShinyReshiramResearchQuests(): DailyQuest[] {
+  return [
+    {
+      id: 'reshiram_shiny_catch',
+      titleHe: 'תפוס 5 פוקימונים פראיים במחקר יונובה (דור 5)',
+      titleEn: 'Catch 5 Wild Pokémon for Unova Truth Research',
+      type: 'catch',
+      category: 'shiny_reshiram',
+      progress: 0,
+      target: 5,
+      rewardXp: 1500,
+      rewardStardust: 2200,
+      rewardCoins: 35,
+      claimed: false,
+    },
+    {
+      id: 'reshiram_shiny_spin',
+      titleHe: 'סובב 2 תחנות PokéStop לאיתור אבן האור',
+      titleEn: 'Spin 2 PokéStops to Awaken the Light Stone',
+      type: 'spin',
+      category: 'shiny_reshiram',
+      progress: 0,
+      target: 2,
+      rewardXp: 1000,
+      rewardStardust: 1500,
+      rewardCoins: 25,
+      claimed: false,
+    },
+    {
+      id: 'reshiram_shiny_battle',
+      titleHe: 'נצח בקרב מכון, PvP או Raid ביונובה',
+      titleEn: 'Win 1 Gym, PvP, or Raid Battle',
+      type: 'battle',
+      category: 'shiny_reshiram',
+      progress: 0,
+      target: 1,
+      rewardXp: 1800,
+      rewardStardust: 2500,
+      rewardCoins: 40,
+      claimed: false,
+    },
+    {
+      id: SHINY_RESHIRAM_FINALE_ID,
+      titleHe: 'מפגש אגדי (דור 5): תפוס את Reshiram שייני ✨ (#643)',
+      titleEn: 'Gen 5 Legendary Encounter: Catch Shiny Reshiram ✨ (#643)',
+      type: 'evolve',
+      category: 'shiny_reshiram',
+      progress: 0,
+      target: 3,
+      rewardXp: 4000,
+      rewardStardust: 4000,
+      rewardCoins: 100,
+      claimed: false,
+      rewardEncounter: {
+        speciesId: 643,
+        isShiny: true,
+        level: 20,
+      },
+    },
+  ];
+}
+
 export function syncShinyMewFinaleProgress(quests: DailyQuest[]): DailyQuest[] {
   const completedMewCount = SHINY_MEW_TASK_IDS.reduce((acc, taskId) => {
     const task = quests.find((q) => q.id === taskId);
@@ -657,11 +968,26 @@ export function syncShinyMewFinaleProgress(quests: DailyQuest[]): DailyQuest[] {
     const task = quests.find((q) => q.id === taskId);
     return acc + (task && task.progress >= task.target ? 1 : 0);
   }, 0);
+  const completedRayquazaCount = SHINY_RAYQUAZA_TASK_IDS.reduce((acc, taskId) => {
+    const task = quests.find((q) => q.id === taskId);
+    return acc + (task && task.progress >= task.target ? 1 : 0);
+  }, 0);
+  const completedGiratinaCount = SHINY_GIRATINA_TASK_IDS.reduce((acc, taskId) => {
+    const task = quests.find((q) => q.id === taskId);
+    return acc + (task && task.progress >= task.target ? 1 : 0);
+  }, 0);
+  const completedReshiramCount = SHINY_RESHIRAM_TASK_IDS.reduce((acc, taskId) => {
+    const task = quests.find((q) => q.id === taskId);
+    return acc + (task && task.progress >= task.target ? 1 : 0);
+  }, 0);
 
   return quests.map((q) => {
     if (q.id === SHINY_MEW_FINALE_ID) return { ...q, progress: completedMewCount };
     if (q.id === SHINY_CELEBI_FINALE_ID) return { ...q, progress: completedCelebiCount };
     if (q.id === HUNDO_MIMIKYU_FINALE_ID) return { ...q, progress: completedMimikyuCount };
+    if (q.id === SHINY_RAYQUAZA_FINALE_ID) return { ...q, progress: completedRayquazaCount };
+    if (q.id === SHINY_GIRATINA_FINALE_ID) return { ...q, progress: completedGiratinaCount };
+    if (q.id === SHINY_RESHIRAM_FINALE_ID) return { ...q, progress: completedReshiramCount };
     return q;
   });
 }
@@ -674,26 +1000,29 @@ export function ensureSpecialResearchQuests(quests: DailyQuest[] | undefined | n
     ...createShinyMewResearchQuests(),
     ...createShinyCelebiResearchQuests(),
     ...createHundoMimikyuResearchQuests(),
+    ...createShinyRayquazaResearchQuests(),
+    ...createShinyGiratinaResearchQuests(),
+    ...createShinyReshiramResearchQuests(),
   ];
   for (const sq of specialDefaults) {
     if (!base.some((q) => q.id === sq.id)) {
       base.push(sq);
     }
   }
-  return syncShinyMewFinaleProgress(base).slice(0, 20);
+  return syncShinyMewFinaleProgress(base).slice(0, 40);
 }
 
 export const ACHIEVEMENTS: AchievementBadge[] = [
   {
     id: 'ach_kanto',
-    titleHe: 'חוקר קאנטו וג׳וטו',
-    titleEn: 'Kanto & Johto Collector',
-    descriptionHe: 'רשום מינים ייחודיים בפוקידע 251',
-    descriptionEn: 'Register unique Gen 1 & Gen 2 species in the Pokédex',
+    titleHe: 'חוקר 6 מחוזות (קאנטו–אלולה)',
+    titleEn: '6-Region Collector (Kanto–Alola)',
+    descriptionHe: 'רשום מינים ייחודיים בפוקידע 737',
+    descriptionEn: 'Register unique species in the 737 Pokédex',
     metric: 'unique',
-    bronze: 15,
-    silver: 80,
-    gold: 251,
+    bronze: 25,
+    silver: 200,
+    gold: 737,
   },
   {
     id: 'ach_catcher',

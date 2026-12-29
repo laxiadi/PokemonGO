@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ArrowLeftRight,
   Award,
   CheckCircle2,
   Cloud,
@@ -22,8 +23,14 @@ import {
   HUNDO_MIMIKYU_TASK_IDS,
   SHINY_CELEBI_FINALE_ID,
   SHINY_CELEBI_TASK_IDS,
+  SHINY_GIRATINA_FINALE_ID,
+  SHINY_GIRATINA_TASK_IDS,
   SHINY_MEW_FINALE_ID,
   SHINY_MEW_TASK_IDS,
+  SHINY_RAYQUAZA_FINALE_ID,
+  SHINY_RAYQUAZA_TASK_IDS,
+  SHINY_RESHIRAM_FINALE_ID,
+  SHINY_RESHIRAM_TASK_IDS,
   getXpForNextLevel,
 } from '../utils/gameMath';
 import { PokemonPortrait } from './PokemonPortrait';
@@ -34,6 +41,8 @@ interface TrainerProfileModalProps {
   profile: TrainerProfile;
   friends: FriendRecord[];
   isSignedIn: boolean;
+  authLoading?: boolean;
+  authError?: string | null;
   cloudSyncing: boolean;
   soundEnabled: boolean;
   explorerMode: boolean;
@@ -45,8 +54,12 @@ interface TrainerProfileModalProps {
   onStartShinyMewEncounter: () => void;
   onStartShinyCelebiEncounter: () => void;
   onStartHundoMimikyuEncounter: () => void;
+  onStartShinyRayquazaEncounter: () => void;
+  onStartShinyGiratinaEncounter: () => void;
+  onStartShinyReshiramEncounter: () => void;
   onAddFriendByCode: (friendCode: string) => Promise<{ ok: boolean; message: string }>;
   onSendGift: (friendUid: string) => void;
+  onOpenTrade: (friend?: FriendRecord) => void;
   onToggleSound: () => void;
   onToggleExplorer: () => void;
   onToggleLanguage: () => void;
@@ -64,6 +77,8 @@ export const TrainerProfileModal: React.FC<TrainerProfileModalProps> = ({
   profile,
   friends,
   isSignedIn,
+  authLoading = false,
+  authError = null,
   cloudSyncing,
   soundEnabled,
   explorerMode,
@@ -75,8 +90,12 @@ export const TrainerProfileModal: React.FC<TrainerProfileModalProps> = ({
   onStartShinyMewEncounter,
   onStartShinyCelebiEncounter,
   onStartHundoMimikyuEncounter,
+  onStartShinyRayquazaEncounter,
+  onStartShinyGiratinaEncounter,
+  onStartShinyReshiramEncounter,
   onAddFriendByCode,
   onSendGift,
+  onOpenTrade,
   onToggleSound,
   onToggleExplorer,
   onToggleLanguage,
@@ -173,14 +192,25 @@ export const TrainerProfileModal: React.FC<TrainerProfileModalProps> = ({
                 ) : (
                   <button
                     type="button"
+                    disabled={authLoading}
                     onClick={onSignInGoogle}
-                    className="h-9 px-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold flex items-center gap-1.5"
+                    className="h-9 px-3.5 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 text-xs font-bold flex items-center gap-1.5"
                   >
                     <LogIn className="w-3.5 h-3.5" />
-                    <span>{lang === 'he' ? 'התחבר עם Google' : 'Sign In with Google'}</span>
+                    <span>
+                      {authLoading
+                        ? lang === 'he' ? 'מתחבר...' : 'Signing in...'
+                        : lang === 'he' ? 'התחבר עם Google' : 'Sign In with Google'}
+                    </span>
                   </button>
                 )}
               </div>
+
+              {!isSignedIn && authError && (
+                <div className="p-3 rounded-2xl bg-rose-500/15 border border-rose-400/45 text-xs text-rose-100 leading-relaxed">
+                  {authError}
+                </div>
+              )}
 
               {/* XP Progress */}
               <div className="space-y-1">
@@ -234,7 +264,7 @@ export const TrainerProfileModal: React.FC<TrainerProfileModalProps> = ({
             {/* Key Stats Grid */}
             <div className="grid grid-cols-3 gap-2.5 text-center">
               {[
-                { label: lang === 'he' ? 'פוקידע 251' : 'Pokédex', val: `${profile.caughtSpeciesIds.length}/251` },
+                { label: lang === 'he' ? 'פוקידע 737' : 'Pokédex', val: `${profile.caughtSpeciesIds.length}/737` },
                 { label: lang === 'he' ? 'נתפסו' : 'Caught', val: profile.totalCaught },
                 { label: lang === 'he' ? 'ק״מ הליכה' : 'Walked km', val: profile.distanceWalkedKm.toFixed(2) },
                 { label: lang === 'he' ? 'ניצחונות קרב' : 'Battles', val: profile.totalBattlesWon },
@@ -300,6 +330,30 @@ export const TrainerProfileModal: React.FC<TrainerProfileModalProps> = ({
         )}
 
         {tab === 'quests' && (() => {
+          const shinyGiratinaTasks = profile.dailyQuests.filter((q) =>
+            (SHINY_GIRATINA_TASK_IDS as readonly string[]).includes(q.id),
+          );
+          const shinyGiratinaFinale = profile.dailyQuests.find((q) => q.id === SHINY_GIRATINA_FINALE_ID);
+          const completedGiratinaCount = shinyGiratinaTasks.filter((q) => q.progress >= q.target).length;
+          const giratinaEncounterReady =
+            completedGiratinaCount >= shinyGiratinaTasks.length && shinyGiratinaTasks.length > 0;
+
+          const shinyReshiramTasks = profile.dailyQuests.filter((q) =>
+            (SHINY_RESHIRAM_TASK_IDS as readonly string[]).includes(q.id),
+          );
+          const shinyReshiramFinale = profile.dailyQuests.find((q) => q.id === SHINY_RESHIRAM_FINALE_ID);
+          const completedReshiramCount = shinyReshiramTasks.filter((q) => q.progress >= q.target).length;
+          const reshiramEncounterReady =
+            completedReshiramCount >= shinyReshiramTasks.length && shinyReshiramTasks.length > 0;
+
+          const shinyRayquazaTasks = profile.dailyQuests.filter((q) =>
+            (SHINY_RAYQUAZA_TASK_IDS as readonly string[]).includes(q.id),
+          );
+          const shinyRayquazaFinale = profile.dailyQuests.find((q) => q.id === SHINY_RAYQUAZA_FINALE_ID);
+          const completedRayquazaCount = shinyRayquazaTasks.filter((q) => q.progress >= q.target).length;
+          const rayquazaEncounterReady =
+            completedRayquazaCount >= shinyRayquazaTasks.length && shinyRayquazaTasks.length > 0;
+
           const hundoMimikyuTasks = profile.dailyQuests.filter((q) =>
             (HUNDO_MIMIKYU_TASK_IDS as readonly string[]).includes(q.id),
           );
@@ -322,6 +376,12 @@ export const TrainerProfileModal: React.FC<TrainerProfileModalProps> = ({
           const shinyMewFinale = profile.dailyQuests.find((q) => q.id === SHINY_MEW_FINALE_ID);
           const dailyOnlyQuests = profile.dailyQuests.filter(
             (q) =>
+              !(SHINY_GIRATINA_TASK_IDS as readonly string[]).includes(q.id) &&
+              q.id !== SHINY_GIRATINA_FINALE_ID &&
+              !(SHINY_RESHIRAM_TASK_IDS as readonly string[]).includes(q.id) &&
+              q.id !== SHINY_RESHIRAM_FINALE_ID &&
+              !(SHINY_RAYQUAZA_TASK_IDS as readonly string[]).includes(q.id) &&
+              q.id !== SHINY_RAYQUAZA_FINALE_ID &&
               !(HUNDO_MIMIKYU_TASK_IDS as readonly string[]).includes(q.id) &&
               q.id !== HUNDO_MIMIKYU_FINALE_ID &&
               !(SHINY_MEW_TASK_IDS as readonly string[]).includes(q.id) &&
@@ -334,6 +394,402 @@ export const TrainerProfileModal: React.FC<TrainerProfileModalProps> = ({
 
           return (
             <div className="space-y-4">
+              {/* Legendary Special Research Card #1: Shiny Giratina (#487 — Sinnoh Gen 4!) */}
+              <div className="p-4 rounded-3xl bg-gradient-to-br from-slate-950 via-indigo-950/90 to-sky-950/60 border-2 border-indigo-400/75 shadow-[0_0_30px_rgba(99,102,241,0.3)] space-y-3.5">
+                <div className="flex items-center gap-3.5">
+                  <div className="relative w-18 h-18 rounded-2xl bg-gradient-to-br from-slate-200/20 via-blue-600/30 to-amber-400/25 border border-indigo-300/75 flex items-center justify-center shrink-0 shadow-lg">
+                    <PokemonPortrait speciesId={487} size={62} isShiny={true} />
+                    <Sparkles className="w-4 h-4 text-amber-300 absolute -top-1.5 -right-1.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-400/20 border border-indigo-300/50 text-[10px] font-extrabold text-indigo-200 uppercase">
+                      <Sparkles className="w-3 h-3 text-amber-300" />
+                      <span>{lang === 'he' ? 'משימה אגדית · סינו (דור 4)' : 'Sinnoh Legendary Quest (Gen 4)'}</span>
+                    </div>
+                    <h3 className="font-display text-base font-extrabold text-white mt-1">
+                      {lang === 'he' ? 'שליט עולם העיוותים: Giratina שייני ✨ (#487)' : 'Distortion World: Shiny Giratina ✨ (#487)'}
+                    </h3>
+                    <p className="text-[11px] text-indigo-100/85 leading-snug mt-0.5">
+                      {lang === 'he'
+                        ? 'השלם את 3 משימות דור 4 (סינו) כדי לפתוח מפגש תלת-ממדי מובטח עם Giratina שייני פלטינה-כחול-זהב עם Shadow Force!'
+                        : 'Complete all 3 Gen 4 Sinnoh tasks to unlock a guaranteed 3D encounter with platinum-cobalt Shiny Giratina knowing Shadow Force!'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Overall Giratina Research Progress */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px] font-bold">
+                    <span className="text-indigo-200">
+                      {lang === 'he' ? 'התקדמות משימת Giratina שייני' : 'Shiny Giratina Quest Progress'}
+                    </span>
+                    <span className="font-mono-num text-amber-300">
+                      {completedGiratinaCount} / {shinyGiratinaTasks.length || 3}
+                    </span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-slate-900/90 border border-indigo-400/40 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-indigo-400 via-sky-300 to-amber-300 transition-all duration-300"
+                      style={{
+                        width: `${Math.min(100, (completedGiratinaCount / Math.max(1, shinyGiratinaTasks.length)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Individual Shiny Giratina Research Tasks */}
+                <div className="space-y-2">
+                  {shinyGiratinaTasks.map((q) => {
+                    const done = q.progress >= q.target;
+                    return (
+                      <div
+                        key={q.id}
+                        className={`p-3 rounded-2xl border space-y-2 ${
+                          done
+                            ? 'bg-indigo-950/70 border-sky-400/55'
+                            : 'bg-slate-950/75 border-white/10'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-xs font-bold text-white">
+                            {lang === 'he' ? q.titleHe : q.titleEn}
+                          </div>
+                          <div className="text-xs font-mono-num text-sky-300 font-bold shrink-0">
+                            {Math.min(q.progress, q.target)} / {q.target}
+                          </div>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-indigo-400 to-amber-300"
+                            style={{ width: `${Math.min(100, (q.progress / q.target) * 100)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono-num text-slate-300" dir="ltr">
+                            +{q.rewardXp} XP · +{q.rewardStardust} Dust · +{q.rewardCoins} Coins
+                          </span>
+                          {q.claimed ? (
+                            <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {lang === 'he' ? 'הושלם' : 'Claimed'}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!done}
+                              onClick={() => onClaimQuest(q.id)}
+                              className="h-7 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-35 text-slate-950 font-bold text-[11px]"
+                            >
+                              {lang === 'he' ? 'אסוף פרס' : 'Claim'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Grand Finale Encounter CTA: Shiny Giratina (#487) */}
+                <div className="pt-1">
+                  {shinyGiratinaFinale?.claimed ? (
+                    <div className="w-full py-3 px-4 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-extrabold flex items-center justify-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                      <span>
+                        {lang === 'he'
+                          ? '✨ Giratina שייני (#487) נתפס ונוסף לאוסף שלך!'
+                          : '✨ Shiny Giratina (#487) Caught & Added to Your Collection!'}
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!giratinaEncounterReady}
+                      onClick={onStartShinyGiratinaEncounter}
+                      className={`w-full py-3.5 px-4 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98] ${
+                        giratinaEncounterReady
+                          ? 'bg-gradient-to-r from-indigo-300 via-sky-300 to-amber-300 text-slate-950 shadow-[0_0_24px_rgba(99,102,241,0.75)]'
+                          : 'bg-slate-800/90 text-slate-400 border border-white/10 cursor-not-allowed'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span>
+                        {giratinaEncounterReady
+                          ? lang === 'he'
+                            ? 'פגוש ותפוס את Giratina שייני (#487)!'
+                            : 'Encounter Shiny Giratina (#487)!'
+                          : lang === 'he'
+                            ? `השלם את כל 3 המשימות לפתיחת Giratina שייני (${completedGiratinaCount}/3)`
+                            : `Complete All 3 Tasks to Unlock Shiny Giratina (${completedGiratinaCount}/3)`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Legendary Special Research Card #2: Shiny Reshiram (#643 — Unova Gen 5!) */}
+              <div className="p-4 rounded-3xl bg-gradient-to-br from-amber-950/90 via-rose-950/85 to-slate-950 border-2 border-amber-300/75 shadow-[0_0_30px_rgba(245,158,11,0.3)] space-y-3.5">
+                <div className="flex items-center gap-3.5">
+                  <div className="relative w-18 h-18 rounded-2xl bg-gradient-to-br from-amber-200/25 via-orange-500/25 to-rose-500/25 border border-amber-300/75 flex items-center justify-center shrink-0 shadow-lg">
+                    <PokemonPortrait speciesId={643} size={62} isShiny={true} />
+                    <Sparkles className="w-4 h-4 text-amber-300 absolute -top-1.5 -right-1.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-400/20 border border-amber-300/50 text-[10px] font-extrabold text-amber-200 uppercase">
+                      <Sparkles className="w-3 h-3 text-amber-300" />
+                      <span>{lang === 'he' ? 'משימה אגדית · יונובה (דור 5)' : 'Unova Legendary Quest (Gen 5)'}</span>
+                    </div>
+                    <h3 className="font-display text-base font-extrabold text-white mt-1">
+                      {lang === 'he' ? 'להבת האמת: Reshiram שייני ✨ (#643)' : 'Blaze of Truth: Shiny Reshiram ✨ (#643)'}
+                    </h3>
+                    <p className="text-[11px] text-amber-100/85 leading-snug mt-0.5">
+                      {lang === 'he'
+                        ? 'השלם את 3 משימות דור 5 (יונובה) כדי לפתוח מפגש תלת-ממדי מובטח עם Reshiram שייני עם טבעות זהב ולהבת ארגמן!'
+                        : 'Complete all 3 Gen 5 Unova tasks to unlock a guaranteed 3D encounter with gold-ringed Shiny Reshiram knowing Fusion Flare!'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Overall Reshiram Research Progress */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px] font-bold">
+                    <span className="text-amber-200">
+                      {lang === 'he' ? 'התקדמות משימת Reshiram שייני' : 'Shiny Reshiram Quest Progress'}
+                    </span>
+                    <span className="font-mono-num text-rose-300">
+                      {completedReshiramCount} / {shinyReshiramTasks.length || 3}
+                    </span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-slate-900/90 border border-amber-300/40 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-amber-300 via-orange-400 to-rose-500 transition-all duration-300"
+                      style={{
+                        width: `${Math.min(100, (completedReshiramCount / Math.max(1, shinyReshiramTasks.length)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Individual Shiny Reshiram Research Tasks */}
+                <div className="space-y-2">
+                  {shinyReshiramTasks.map((q) => {
+                    const done = q.progress >= q.target;
+                    return (
+                      <div
+                        key={q.id}
+                        className={`p-3 rounded-2xl border space-y-2 ${
+                          done
+                            ? 'bg-amber-950/65 border-amber-300/55'
+                            : 'bg-slate-950/75 border-white/10'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-xs font-bold text-white">
+                            {lang === 'he' ? q.titleHe : q.titleEn}
+                          </div>
+                          <div className="text-xs font-mono-num text-amber-300 font-bold shrink-0">
+                            {Math.min(q.progress, q.target)} / {q.target}
+                          </div>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-amber-300 to-rose-400"
+                            style={{ width: `${Math.min(100, (q.progress / q.target) * 100)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono-num text-slate-300" dir="ltr">
+                            +{q.rewardXp} XP · +{q.rewardStardust} Dust · +{q.rewardCoins} Coins
+                          </span>
+                          {q.claimed ? (
+                            <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {lang === 'he' ? 'הושלם' : 'Claimed'}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!done}
+                              onClick={() => onClaimQuest(q.id)}
+                              className="h-7 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-35 text-slate-950 font-bold text-[11px]"
+                            >
+                              {lang === 'he' ? 'אסוף פרס' : 'Claim'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Grand Finale Encounter CTA: Shiny Reshiram (#643) */}
+                <div className="pt-1">
+                  {shinyReshiramFinale?.claimed ? (
+                    <div className="w-full py-3 px-4 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-extrabold flex items-center justify-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                      <span>
+                        {lang === 'he'
+                          ? '✨ Reshiram שייני (#643) נתפס ונוסף לאוסף שלך!'
+                          : '✨ Shiny Reshiram (#643) Caught & Added to Your Collection!'}
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!reshiramEncounterReady}
+                      onClick={onStartShinyReshiramEncounter}
+                      className={`w-full py-3.5 px-4 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98] ${
+                        reshiramEncounterReady
+                          ? 'bg-gradient-to-r from-amber-200 via-orange-400 to-rose-400 text-slate-950 shadow-[0_0_24px_rgba(245,158,11,0.75)]'
+                          : 'bg-slate-800/90 text-slate-400 border border-white/10 cursor-not-allowed'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span>
+                        {reshiramEncounterReady
+                          ? lang === 'he'
+                            ? 'פגוש ותפוס את Reshiram שייני (#643)!'
+                            : 'Encounter Shiny Reshiram (#643)!'
+                          : lang === 'he'
+                            ? `השלם את כל 3 המשימות לפתיחת Reshiram שייני (${completedReshiramCount}/3)`
+                            : `Complete All 3 Tasks to Unlock Shiny Reshiram (${completedReshiramCount}/3)`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Legendary Special Research Card: Shiny Rayquaza (#384 — Hoenn Gen 3!) */}
+              <div className="p-4 rounded-3xl bg-gradient-to-br from-slate-950 via-emerald-950/90 to-amber-950/55 border-2 border-amber-400/75 shadow-[0_0_30px_rgba(250,204,21,0.28)] space-y-3.5">
+                <div className="flex items-center gap-3.5">
+                  <div className="relative w-18 h-18 rounded-2xl bg-gradient-to-br from-zinc-900 via-emerald-900/50 to-amber-500/25 border border-amber-400/75 flex items-center justify-center shrink-0 shadow-lg">
+                    <PokemonPortrait speciesId={384} size={62} isShiny={true} />
+                    <Sparkles className="w-4 h-4 text-amber-300 absolute -top-1.5 -right-1.5" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/50 text-[10px] font-extrabold text-amber-200 uppercase">
+                      <Sparkles className="w-3 h-3 text-amber-300" />
+                      <span>{lang === 'he' ? 'מחקר אגדי · הואן (דור 3)' : 'Hoenn Legendary Research (Gen 3)'}</span>
+                    </div>
+                    <h3 className="font-display text-base font-extrabold text-white mt-1">
+                      {lang === 'he' ? 'שומר עמוד השמיים: Rayquaza שייני ✨ (#384)' : 'Sky Pillar Legend: Shiny Rayquaza ✨ (#384)'}
+                    </h3>
+                    <p className="text-[11px] text-emerald-100/85 leading-snug mt-0.5">
+                      {lang === 'he'
+                        ? 'השלם את 3 משימות הואן של פרופסור בירץ׳ כדי לפתוח מפגש תלת-ממדי מובטח עם Rayquaza שייני שחור-זהב נדיר עם Dragon Ascent!'
+                        : 'Complete all 3 Hoenn tasks for Prof. Birch to unlock a guaranteed 3D encounter with obsidian-black & gold Shiny Rayquaza knowing Dragon Ascent!'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Overall Rayquaza Research Progress */}
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11px] font-bold">
+                    <span className="text-emerald-200">
+                      {lang === 'he' ? 'התקדמות משימת Rayquaza שייני' : 'Shiny Rayquaza Quest Progress'}
+                    </span>
+                    <span className="font-mono-num text-amber-300">
+                      {completedRayquazaCount} / {shinyRayquazaTasks.length || 3}
+                    </span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-slate-900/90 border border-amber-400/40 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-emerald-400 via-amber-300 to-rose-400 transition-all duration-300"
+                      style={{
+                        width: `${Math.min(100, (completedRayquazaCount / Math.max(1, shinyRayquazaTasks.length)) * 100)}%`,
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Individual Shiny Rayquaza Research Tasks */}
+                <div className="space-y-2">
+                  {shinyRayquazaTasks.map((q) => {
+                    const done = q.progress >= q.target;
+                    return (
+                      <div
+                        key={q.id}
+                        className={`p-3 rounded-2xl border space-y-2 ${
+                          done
+                            ? 'bg-emerald-950/65 border-amber-400/55'
+                            : 'bg-slate-950/75 border-white/10'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-xs font-bold text-white">
+                            {lang === 'he' ? q.titleHe : q.titleEn}
+                          </div>
+                          <div className="text-xs font-mono-num text-amber-300 font-bold shrink-0">
+                            {Math.min(q.progress, q.target)} / {q.target}
+                          </div>
+                        </div>
+                        <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                          <div
+                            className="h-full bg-gradient-to-r from-emerald-400 to-amber-300"
+                            style={{ width: `${Math.min(100, (q.progress / q.target) * 100)}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-mono-num text-slate-300" dir="ltr">
+                            +{q.rewardXp} XP · +{q.rewardStardust} Dust · +{q.rewardCoins} Coins
+                          </span>
+                          {q.claimed ? (
+                            <span className="text-[11px] font-bold text-emerald-400 flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {lang === 'he' ? 'הושלם' : 'Claimed'}
+                            </span>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={!done}
+                              onClick={() => onClaimQuest(q.id)}
+                              className="h-7 px-3 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-35 text-slate-950 font-bold text-[11px]"
+                            >
+                              {lang === 'he' ? 'אסוף פרס' : 'Claim'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Grand Finale Encounter CTA: Shiny Rayquaza (#384) */}
+                <div className="pt-1">
+                  {shinyRayquazaFinale?.claimed ? (
+                    <div className="w-full py-3 px-4 rounded-2xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-extrabold flex items-center justify-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-300" />
+                      <span>
+                        {lang === 'he'
+                          ? '✨ Rayquaza שייני (#384) נתפס ונוסף לאוסף שלך!'
+                          : '✨ Shiny Rayquaza (#384) Caught & Added to Your Collection!'}
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={!rayquazaEncounterReady}
+                      onClick={onStartShinyRayquazaEncounter}
+                      className={`w-full py-3.5 px-4 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 transition-transform active:scale-[0.98] ${
+                        rayquazaEncounterReady
+                          ? 'bg-gradient-to-r from-amber-300 via-yellow-400 to-emerald-400 text-slate-950 shadow-[0_0_24px_rgba(250,204,21,0.75)]'
+                          : 'bg-slate-800/90 text-slate-400 border border-white/10 cursor-not-allowed'
+                      }`}
+                    >
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span>
+                        {rayquazaEncounterReady
+                          ? lang === 'he'
+                            ? 'פגוש ותפוס את Rayquaza שייני (#384)!'
+                            : 'Encounter Shiny Rayquaza (#384)!'
+                          : lang === 'he'
+                            ? `השלם את כל 3 המשימות לפתיחת Rayquaza שייני (${completedRayquazaCount}/3)`
+                            : `Complete All 3 Tasks to Unlock Shiny Rayquaza (${completedRayquazaCount}/3)`}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
               {/* Special Research Card: Guaranteed 100% IV Mimikyu (#778 — Standalone Event, No Alola Gen) */}
               <div className="p-4 rounded-3xl bg-gradient-to-br from-purple-950 via-amber-950/75 to-slate-900 border-2 border-amber-300/70 shadow-[0_0_28px_rgba(168,85,247,0.34)] space-y-3.5">
                 <div className="flex items-center gap-3.5">
@@ -788,6 +1244,29 @@ export const TrainerProfileModal: React.FC<TrainerProfileModalProps> = ({
 
         {tab === 'friends' && (
           <div className="space-y-4">
+            {/* Live Friend Pokémon Trading Card */}
+            <div className="p-4 rounded-3xl bg-gradient-to-br from-emerald-950 via-teal-950/90 to-slate-900 border-2 border-emerald-400/55 shadow-[0_0_24px_rgba(52,211,153,0.18)] flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-white flex items-center gap-1.5">
+                  <ArrowLeftRight className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>{lang === 'he' ? 'החלפת פוקימונים בזמן אמת' : 'Live Friend Pokémon Trading'}</span>
+                </div>
+                <p className="text-xs text-emerald-100/80 mt-0.5 leading-snug">
+                  {lang === 'he'
+                    ? 'פתח חדר החלפה עם קוד או הצטרף לחבר, זכה ב-+3 ממתקים וסיכוי לפוקימון Lucky ✨!'
+                    : 'Open or join a live trade room by code, earn +3 Candy & roll for Lucky Pokémon ✨!'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenTrade()}
+                className="h-10 px-4 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-slate-950 font-extrabold text-xs shrink-0 flex items-center gap-1.5 active:scale-95"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5" />
+                <span>{lang === 'he' ? 'טרייד' : 'Trade'}</span>
+              </button>
+            </div>
+
             {/* My Friend Code */}
             <div className="p-4 rounded-2xl bg-slate-900 border border-white/10 flex items-center justify-between gap-2">
               <div>
@@ -868,14 +1347,24 @@ export const TrainerProfileModal: React.FC<TrainerProfileModalProps> = ({
                         LVL {f.level} · ♥ {f.friendshipLevel}
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => onSendGift(f.friendUid)}
-                      className="h-9 px-3 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200 text-xs font-bold flex items-center gap-1.5"
-                    >
-                      <Gift className="w-3.5 h-3.5" />
-                      <span>{lang === 'he' ? 'שלח מתנה' : 'Send Gift'}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onOpenTrade(f)}
+                        className="h-9 px-3 rounded-xl bg-emerald-500/20 border border-emerald-400/50 text-emerald-200 text-xs font-bold flex items-center gap-1.5 active:scale-95"
+                      >
+                        <ArrowLeftRight className="w-3.5 h-3.5" />
+                        <span>{lang === 'he' ? 'החלף' : 'Trade'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onSendGift(f.friendUid)}
+                        className="h-9 px-3 rounded-xl bg-fuchsia-500/20 border border-fuchsia-400/40 text-fuchsia-200 text-xs font-bold flex items-center gap-1.5 active:scale-95"
+                      >
+                        <Gift className="w-3.5 h-3.5" />
+                        <span>{lang === 'he' ? 'מתנה' : 'Gift'}</span>
+                      </button>
+                    </div>
                   </div>
                 ))
               )}

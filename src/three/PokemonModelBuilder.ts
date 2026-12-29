@@ -19,11 +19,31 @@ function getAnimeToonGradient(): THREE.DataTexture {
   return tex;
 }
 
+// Shared reusable GPU materials (drastically cuts WebGL shader compiles & state switches!)
+const SHARED_TOON_MATS = new Map<string, THREE.MeshToonMaterial>();
+const SHARED_OUTLINE_MAT = new THREE.MeshBasicMaterial({
+  color: 0x111827,
+  side: THREE.BackSide,
+});
+SHARED_OUTLINE_MAT.userData.shared = true;
+
+const SHARED_WHITE_MAT = new THREE.MeshBasicMaterial({ color: 0xffffff });
+SHARED_WHITE_MAT.userData.shared = true;
+
+const SHARED_DARK_MAT = new THREE.MeshBasicMaterial({ color: 0x09090b });
+SHARED_DARK_MAT.userData.shared = true;
+
+const SHARED_PINK_MAT = new THREE.MeshBasicMaterial({ color: 0xfb7185 });
+SHARED_PINK_MAT.userData.shared = true;
+
 function animeMat(
   hex: string,
   opts: { emissive?: string; emissiveIntensity?: number; transparent?: boolean; opacity?: number } = {},
 ) {
-  return new THREE.MeshToonMaterial({
+  const key = `${hex}|${opts.emissive ?? ''}|${opts.emissiveIntensity ?? 0}|${opts.transparent ? 1 : 0}|${opts.opacity ?? 1}`;
+  const cached = SHARED_TOON_MATS.get(key);
+  if (cached) return cached;
+  const mat = new THREE.MeshToonMaterial({
     color: new THREE.Color(hex),
     gradientMap: getAnimeToonGradient(),
     emissive: opts.emissive ? new THREE.Color(opts.emissive) : new THREE.Color(0x000000),
@@ -31,6 +51,9 @@ function animeMat(
     transparent: opts.transparent ?? false,
     opacity: opts.opacity ?? 1,
   });
+  mat.userData.shared = true;
+  SHARED_TOON_MATS.set(key, mat);
+  return mat;
 }
 
 /**
@@ -103,11 +126,7 @@ function addOutlinedMesh(
   parent.add(mesh);
 
   if (outlineScale > 1.0) {
-    const outlineMat = new THREE.MeshBasicMaterial({
-      color: 0x111827,
-      side: THREE.BackSide,
-    });
-    const outline = new THREE.Mesh(geometry, outlineMat);
+    const outline = new THREE.Mesh(geometry, SHARED_OUTLINE_MAT);
     outline.position.set(...pos);
     outline.scale.set(scale[0] * outlineScale, scale[1] * outlineScale, scale[2] * outlineScale);
     outline.rotation.set(...rot);
@@ -137,10 +156,10 @@ function addAnimeFace(
     cheekOffset?: [number, number, number];
   },
 ) {
-  const whiteMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const whiteMat = SHARED_WHITE_MAT;
   const irisMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(opts.irisHex) });
-  const darkMat = new THREE.MeshBasicMaterial({ color: 0x09090b });
-  const pinkMat = new THREE.MeshBasicMaterial({ color: 0xfb7185 });
+  const darkMat = SHARED_DARK_MAT;
+  const pinkMat = SHARED_PINK_MAT;
 
   if (opts.closed) {
     // Peaceful curved closed anime eyes (Snorlax / Jigglypuff sleep)
@@ -917,6 +936,324 @@ function buildPokemonBody(species: PokemonSpecies, isShiny = false): THREE.Group
       addOutlinedMesh(root, new THREE.SphereGeometry(0.14, 10, 10), pinkMat, [s * 0.56, 0.68, 0.24]);
       addOutlinedMesh(root, new THREE.SphereGeometry(0.16, 10, 10), pinkMat, [s * 0.26, 0.1, 0.16], [0.8, 0.5, 1.4]);
     });
+    return root;
+  }
+
+  // #115 Kangaskhan — 1-to-1 Sculpted 3D Volume matching official artwork (armored dark skull cap,
+  // notched shoulder epaulets, blocky leg plates, jagged dorsal tail, and smiling lavender baby in pouch!)
+  if (id === 115) {
+    const skinMat = animeMat(isShiny ? pal.primary : '#ba8766');
+    const plateMat = animeMat(isShiny ? '#9e9288' : '#a87658');
+    const skullMat = animeMat(isShiny ? '#55635d' : '#4a504e');
+    const bellyMat = animeMat(isShiny ? pal.secondary : '#ece3a7');
+    const pouchMat = animeMat(isShiny ? '#b5c294' : '#e0d592');
+    const pouchInsideMat = animeMat('#5e4c36');
+    const clawMat = animeMat('#f2f0db');
+    const babyBodyMat = animeMat(isShiny ? '#a7b6d4' : '#8d80b4');
+    const babyCapMat = animeMat(isShiny ? '#6b6e58' : '#5e4936');
+    const babyBellyMat = animeMat('#f4eed0');
+    const babyMouthMat = animeMat('#b94860');
+    const redIrisMat = new THREE.MeshBasicMaterial({ color: 0xdc2626 });
+
+    // --- 1. MAIN TORSO, CREAM BELLY & SCULPTED 3D KANGAROO POUCH ---
+    // Heavy muscular kangaroo torso + wide lower hips
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.62, 20, 18), skinMat, [0, 0.98, -0.05], [1.04, 1.16, 0.92]);
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.56, 18, 16), skinMat, [0, 0.64, -0.06], [1.14, 0.85, 0.94]);
+
+    // Upper cream-yellow chest oval (behind the baby)
+    const upperBelly = new THREE.Mesh(new THREE.SphereGeometry(0.49, 18, 16), bellyMat);
+    upperBelly.position.set(0, 1.06, 0.25);
+    upperBelly.scale.set(0.88, 1.02, 0.62);
+    root.add(upperBelly);
+
+    // Dark recessed interior behind the front pouch rim so the baby sits inside real 3D depth!
+    const pouchHollow = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.28, 0.22, 16), pouchInsideMat);
+    pouchHollow.position.set(0, 0.84, 0.44);
+    pouchHollow.scale.set(1.12, 1.0, 0.56);
+    root.add(pouchHollow);
+
+    // Rounded bulging lower front pouch pocket + crisp curved pouch lip rim!
+    addOutlinedMesh(
+      root,
+      new THREE.SphereGeometry(0.5, 20, 16, 0, Math.PI * 2, Math.PI * 0.46, Math.PI * 0.54),
+      pouchMat,
+      [0, 0.85, 0.28],
+      [0.98, 0.94, 0.86],
+      [0.08, 0, 0],
+      1.025,
+    );
+    const pouchRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.44, 0.036, 8, 22, Math.PI),
+      pouchMat,
+    );
+    pouchRim.position.set(0, 0.87, 0.36);
+    pouchRim.scale.set(1.06, 0.72, 0.82);
+    pouchRim.rotation.set(Math.PI * 0.54, 0, Math.PI);
+    root.add(pouchRim);
+
+    // --- 2. ADORABLE LAVENDER BABY KANGASKHAN PEEKING OUT OF THE POUCH! ---
+    const baby = new THREE.Group();
+    baby.position.set(0.06, 0.86, 0.5);
+    baby.rotation.y = 0.22;
+
+    // Baby plump torso & bright cream belly patch
+    addOutlinedMesh(baby, new THREE.SphereGeometry(0.165, 14, 12), babyBodyMat, [0, 0.04, 0], [0.95, 1.15, 0.88], [0, 0, 0], 1.05);
+    const babyBelly = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), babyBellyMat);
+    babyBelly.position.set(0.02, 0.01, 0.085);
+    babyBelly.scale.set(0.84, 1.06, 0.65);
+    baby.add(babyBelly);
+
+    // Baby rounded head + snout + iconic dark-brown scalp cap
+    addOutlinedMesh(baby, new THREE.SphereGeometry(0.145, 14, 12), babyBodyMat, [0, 0.27, 0.03], [1.05, 0.96, 1.18], [0.06, 0, 0], 1.05);
+    addOutlinedMesh(
+      baby,
+      new THREE.SphereGeometry(0.146, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.44),
+      babyCapMat,
+      [0, 0.295, 0.03],
+      [1.06, 0.92, 1.18],
+      [-0.1, 0, 0],
+      1.04,
+    );
+    // Baby tiny pointed ears with pale cream inside
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(baby, new THREE.ConeGeometry(0.055, 0.12, 8), babyBodyMat, [s * 0.135, 0.35, -0.02], [0.85, 1, 0.65], [0, 0, -s * 0.72], 1.05);
+      const innerEar = new THREE.Mesh(new THREE.ConeGeometry(0.034, 0.08, 6), babyBellyMat);
+      innerEar.position.set(s * 0.132, 0.345, 0.015);
+      innerEar.rotation.z = -s * 0.72;
+      baby.add(innerEar);
+    });
+    // Baby big glossy dark anime eyes + crisp white sparkle catchlights + happy open smiling mouth!
+    [-1, 1].forEach((s) => {
+      const bEye = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 10), SHARED_DARK_MAT);
+      bEye.position.set(s * 0.068, 0.285, 0.155);
+      bEye.scale.set(0.95, 1.12, 0.55);
+      baby.add(bEye);
+      const bGlint = new THREE.Mesh(new THREE.SphereGeometry(0.017, 8, 8), SHARED_WHITE_MAT);
+      bGlint.position.set(s * 0.058, 0.304, 0.178);
+      baby.add(bGlint);
+    });
+    const bMouth = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), babyMouthMat);
+    bMouth.position.set(0.02, 0.205, 0.175);
+    bMouth.scale.set(0.92, 1.12, 0.45);
+    baby.add(bMouth);
+
+    // Baby joyful waving arms (left arm raised high waving, right arm tucked near chest!)
+    addOutlinedMesh(baby, new THREE.CapsuleGeometry(0.042, 0.12, 6, 8), babyBodyMat, [0.16, 0.16, 0.08], [1, 1, 1], [-0.35, 0, -0.78], 1.06);
+    addOutlinedMesh(baby, new THREE.CapsuleGeometry(0.044, 0.09, 6, 8), babyBodyMat, [-0.145, 0.11, 0.1], [1, 1, 1], [-0.55, 0, 0.42], 1.06);
+    // Tiny cream claw dots on baby hands
+    const babyClaw1 = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), clawMat);
+    babyClaw1.position.set(0.22, 0.24, 0.12);
+    baby.add(babyClaw1);
+    const babyClaw2 = new THREE.Mesh(new THREE.SphereGeometry(0.016, 6, 6), clawMat);
+    babyClaw2.position.set(-0.12, 0.14, 0.17);
+    baby.add(babyClaw2);
+    root.add(baby);
+
+    // --- 3. HEAD, DARK SLATE SKULL HELMET, CREAM EARS, FIERCE RED EYES & FANG ---
+    const head = new THREE.Group();
+    head.position.set(0, 1.72, 0.18);
+    head.rotation.x = 0.08;
+
+    // Warm brown lower head & broad blunt kangaroo snout
+    addOutlinedMesh(head, new THREE.SphereGeometry(0.36, 18, 16), skinMat, [0, 0.0, 0.0], [1.04, 0.92, 1.18]);
+    addOutlinedMesh(head, new THREE.SphereGeometry(0.24, 16, 14), skinMat, [0, -0.09, 0.28], [1.08, 0.72, 0.92]);
+
+    // Iconic Dark Charcoal-Slate Armored Skull Helmet Cap sloping down into a fierce angled brow!
+    addOutlinedMesh(
+      head,
+      new THREE.SphereGeometry(0.38, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      skullMat,
+      [0, 0.055, 0.04],
+      [1.06, 0.98, 1.28],
+      [0.26, 0, 0],
+      1.035,
+    );
+    // Forward tapered slate brow crest overhanging between the eyes
+    addOutlinedMesh(head, new THREE.ConeGeometry(0.26, 0.42, 6), skullMat, [0, 0.07, 0.3], [1.18, 0.65, 1.05], [1.38, 0, 0], 1.03);
+
+    // Iconic Pointed Cream-Yellow Ears jutting out from sides of skull helmet
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(
+        head,
+        new THREE.ConeGeometry(0.115, 0.38, 10),
+        bellyMat,
+        [s * 0.38, 0.22, -0.02],
+        [0.92, 1.0, 0.74],
+        [0.18, 0, -s * 0.88],
+        1.04,
+      );
+      // Fierce crimson-red eyes tucked sharply under the dark skull brow
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(s * 0.19, 0.015, 0.33);
+      eyeGroup.rotation.y = s * 0.36;
+      const sclera = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.088, 0.045), SHARED_WHITE_MAT);
+      sclera.rotation.z = -s * 0.16;
+      eyeGroup.add(sclera);
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.042, 10, 8), redIrisMat);
+      iris.position.set(-s * 0.015, -0.005, 0.018);
+      iris.scale.set(0.85, 1.1, 0.55);
+      eyeGroup.add(iris);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 8), SHARED_DARK_MAT);
+      pupil.position.set(-s * 0.015, -0.005, 0.036);
+      eyeGroup.add(pupil);
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), SHARED_WHITE_MAT);
+      glint.position.set(s * 0.005, 0.014, 0.043);
+      eyeGroup.add(glint);
+      // Dark upper eyelid line
+      const lid = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.024, 0.055), SHARED_DARK_MAT);
+      lid.position.set(0, 0.045, 0.008);
+      lid.rotation.z = -s * 0.2;
+      eyeGroup.add(lid);
+      head.add(eyeGroup);
+
+      // Nostril slit on snout tip
+      const nostril = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.036, 0.018), SHARED_DARK_MAT);
+      nostril.position.set(s * 0.08, -0.08, 0.49);
+      nostril.rotation.z = s * 0.35;
+      head.add(nostril);
+    });
+
+    // Confident mouth line + iconic peeking sharp white fang!
+    const mouthLine = new THREE.Mesh(new THREE.TorusGeometry(0.21, 0.012, 6, 16, Math.PI * 0.65), SHARED_DARK_MAT);
+    mouthLine.position.set(0, -0.145, 0.29);
+    mouthLine.rotation.set(Math.PI * 0.48, 0, Math.PI * 0.17);
+    head.add(mouthLine);
+
+    [-1, 1].forEach((s) => {
+      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.032, 0.085, 6), clawMat);
+      fang.position.set(s * 0.14, -0.185, 0.39);
+      fang.rotation.x = Math.PI;
+      fang.rotation.z = s * 0.12;
+      head.add(fang);
+    });
+    root.add(head);
+
+    // 3 Pointed Dorsal Back-Neck Spines descending down behind the skull
+    [0, 1, 2].forEach((idx) => {
+      addOutlinedMesh(
+        root,
+        new THREE.ConeGeometry(0.095 - idx * 0.01, 0.24, 5),
+        plateMat,
+        [0, 1.66 - idx * 0.22, -0.34 - idx * 0.09],
+        [0.65, 1.0, 1.15],
+        [-1.08, 0, 0],
+        1.04,
+      );
+    });
+
+    // --- 4. ICONIC NOTCHED SHOULDER ARMOR EPAULETS, POWERFUL ARMS & 3-CLAWED PAWS ---
+    [-1, 1].forEach((s) => {
+      // Sculpted shoulder armor cap + 3 iconic hanging rectangular tabs (matching the reference!)
+      const epaulet = new THREE.Group();
+      epaulet.position.set(s * 0.54, 1.44, -0.02);
+      epaulet.rotation.z = -s * 0.34;
+      addOutlinedMesh(epaulet, new THREE.CylinderGeometry(0.24, 0.3, 0.12, 10), plateMat, [0, 0.06, 0], [1.1, 1, 1.12], [0, 0, 0], 1.04);
+      [-0.17, 0, 0.17].forEach((zOff) => {
+        addOutlinedMesh(
+          epaulet,
+          new THREE.BoxGeometry(0.18, 0.2, 0.12),
+          plateMat,
+          [s * 0.16, -0.06, zOff],
+          [1, 1, 1],
+          [0, 0, s * 0.24],
+          1.04,
+        );
+      });
+      root.add(epaulet);
+
+      // Left arm (s = +1) raised in fighting guard, Right arm (s = -1) angled forward like reference pose!
+      const isRaised = s === 1;
+      const armGroup = new THREE.Group();
+      armGroup.position.set(s * 0.56, 1.24, 0.08);
+      if (isRaised) {
+        armGroup.rotation.set(-0.62, 0.22, 0.42);
+      } else {
+        armGroup.rotation.set(-0.78, -0.18, -0.22);
+      }
+
+      // Upper arm + muscular forearm + square outer forearm armor plate
+      addOutlinedMesh(armGroup, new THREE.CapsuleGeometry(0.16, 0.34, 8, 12), skinMat, [s * 0.08, -0.16, 0.08], [1.05, 1, 1.05], [0.25, 0, s * 0.28]);
+      addOutlinedMesh(armGroup, new THREE.BoxGeometry(0.15, 0.2, 0.18), plateMat, [s * 0.22, -0.24, 0.05], [1, 1, 1], [0.1, 0, s * 0.2], 1.04);
+
+      // Broad 3-clawed Kangaskhan paw
+      const pawY = isRaised ? -0.34 : -0.44;
+      const pawZ = isRaised ? 0.28 : 0.28;
+      const pawX = s * (isRaised ? 0.18 : 0.12);
+      addOutlinedMesh(armGroup, new THREE.SphereGeometry(0.2, 14, 12), skinMat, [pawX, pawY, pawZ], [1.1, 0.92, 1.08]);
+      [-0.12, 0, 0.12].forEach((cOff, ci) => {
+        addOutlinedMesh(
+          armGroup,
+          new THREE.ConeGeometry(0.056, 0.22 + (ci === 1 ? 0.04 : 0), 8),
+          clawMat,
+          [pawX + cOff * 0.95, pawY - 0.04 + (ci === 1 ? 0.04 : 0), pawZ + 0.18],
+          [0.95, 1, 1.1],
+          [1.22, cOff * 1.1, 0],
+          1.05,
+        );
+      });
+      root.add(armGroup);
+    });
+
+    // --- 5. THICK MUSCULAR KANGAROO LEGS, BLOCKY KNEE/SHIN ARMOR PLATES & 3-CLAWED FEET ---
+    [-1, 1].forEach((s) => {
+      const leg = new THREE.Group();
+      leg.position.set(s * 0.46, 0.56, 0.02);
+
+      // Thick rounded thigh + sturdy lower leg
+      addOutlinedMesh(leg, new THREE.SphereGeometry(0.32, 16, 14), skinMat, [0, 0.06, 0.0], [0.92, 1.16, 1.08]);
+      addOutlinedMesh(leg, new THREE.CylinderGeometry(0.22, 0.26, 0.42, 14), skinMat, [0, -0.28, 0.05]);
+
+      // Iconic 2 blocky rectangular armor plates on the front & outer shin of each leg!
+      addOutlinedMesh(leg, new THREE.BoxGeometry(0.22, 0.26, 0.16), plateMat, [s * 0.14, -0.1, 0.21], [1, 1, 1], [-0.12, s * 0.35, 0], 1.04);
+      addOutlinedMesh(leg, new THREE.BoxGeometry(0.18, 0.24, 0.18), plateMat, [s * 0.22, -0.24, 0.0], [1, 1, 1], [0, s * 0.1, -s * 0.12], 1.04);
+
+      // Grounded foot + 3 ivory toenail claws (big center claw + 2 flanking side claws!)
+      addOutlinedMesh(leg, new THREE.SphereGeometry(0.24, 14, 10), skinMat, [0, -0.46, 0.16], [1.05, 0.52, 1.24]);
+      addOutlinedMesh(leg, new THREE.ConeGeometry(0.088, 0.24, 8), clawMat, [0, -0.49, 0.42], [1.05, 1, 0.85], [1.45, 0, 0], 1.04);
+      [-1, 1].forEach((ts) => {
+        addOutlinedMesh(
+          leg,
+          new THREE.ConeGeometry(0.056, 0.17, 7),
+          clawMat,
+          [ts * 0.16, -0.5, 0.34],
+          [0.95, 1, 0.85],
+          [1.42, ts * 0.36, 0],
+          1.05,
+        );
+      });
+      root.add(leg);
+    });
+
+    // --- 6. HEAVY CURVED KANGAROO TAIL WITH 3 JAGGED DORSAL SPIKES ---
+    const tailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.5, -0.34),
+      new THREE.Vector3(-0.08, 0.36, -0.82),
+      new THREE.Vector3(-0.16, 0.52, -1.24),
+      new THREE.Vector3(-0.18, 0.84, -1.48),
+    ]);
+    // Tapered overlapping tail segments for smooth organic 3D kangaroo tail volume
+    const tailSteps = 8;
+    for (let i = 0; i < tailSteps; i++) {
+      const t = i / (tailSteps - 1);
+      const pt = tailCurve.getPoint(t);
+      const r = THREE.MathUtils.lerp(0.32, 0.08, t);
+      addOutlinedMesh(root, new THREE.SphereGeometry(r, 12, 10), skinMat, [pt.x, pt.y, pt.z], [0.95, 0.92, 1.15], [0, 0, 0], 1.035);
+    }
+    // 3 iconic dorsal tail spikes/notches along the top ridge of the tail
+    [0.36, 0.62, 0.84].forEach((t, idx) => {
+      const pt = tailCurve.getPoint(t);
+      addOutlinedMesh(
+        root,
+        new THREE.ConeGeometry(0.095 - idx * 0.015, 0.24 - idx * 0.03, 5),
+        plateMat,
+        [pt.x, pt.y + 0.16 - idx * 0.02, pt.z - 0.02],
+        [0.65, 1.0, 1.15],
+        [-0.45, 0, 0],
+        1.04,
+      );
+    });
+
+    root.scale.setScalar(1.06);
     return root;
   }
 
@@ -2175,8 +2512,89 @@ function buildPokemonBody(species: PokemonSpecies, isShiny = false): THREE.Group
     return root;
   }
 
-  // #243 Raikou / #244 Entei / #245 Suicune (Legendary Johto Beasts!)
-  if (id === 243 || id === 244 || id === 245) {
+  // #244 Entei (Volcano Legendary Beast — Johto Gen 2!)
+  if (id === 244) {
+    const coatMat = animeMat(pal.primary);
+    const maneMat = animeMat(isShiny ? '#451a03' : '#6b2f12');
+    const smokeMat = animeMat(pal.secondary);
+    const maskMat = animeMat(pal.accent, { emissive: pal.accent, emissiveIntensity: 0.28 });
+    const crestGoldMat = animeMat(isShiny ? '#38bdf8' : '#facc15', {
+      emissive: isShiny ? '#0ea5e9' : '#f59e0b',
+      emissiveIntensity: 0.35,
+    });
+    const plateMat = animeMat('#475569');
+    const muzzleMat = animeMat('#f1f5f9');
+
+    // Muscular leonine torso & chest
+    addOutlinedMesh(root, new THREE.CapsuleGeometry(0.39, 0.84, 14, 18), coatMat, [0, 0.82, -0.02], [1.05, 1.0, 1.0], [Math.PI / 2, 0, 0]);
+    // Dark steel dorsal armor plates along the back
+    [-0.22, 0.04, 0.28].forEach((zOff, idx) => {
+      addOutlinedMesh(root, new THREE.BoxGeometry(0.46 - idx * 0.04, 0.14, 0.22), plateMat, [0, 1.18, zOff], [1, 1, 1], [-0.12, 0, 0]);
+    });
+
+    // Iconic billowing light-grey volcanic smoke cloud cape over shoulders & back!
+    const smokePuffs: [number, number, number, number][] = [
+      [0, 1.38, -0.08, 0.36],
+      [-0.28, 1.32, -0.18, 0.28],
+      [0.28, 1.32, -0.18, 0.28],
+      [0, 1.48, -0.44, 0.34],
+      [-0.26, 1.34, -0.56, 0.26],
+      [0.26, 1.34, -0.56, 0.26],
+      [0, 1.56, -0.78, 0.3],
+      [0, 1.36, -0.98, 0.24],
+    ];
+    smokePuffs.forEach(([sx, sy, sz, sr]) => {
+      addOutlinedMesh(root, new THREE.SphereGeometry(sr, 16, 14), smokeMat, [sx, sy, sz], [1.08, 0.92, 1.08], [0, 0, 0], 1.03);
+    });
+
+    // Thick shaggy dark-brown lion mane around neck & throat
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.48, 18, 16), maneMat, [0, 1.16, 0.34], [1.14, 1.04, 0.96]);
+    [-0.36, 0.36].forEach((mx) => {
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.22, 0.46, 8), maneMat, [mx, 1.04, 0.38], [1, 1, 0.8], [0.25, 0, mx < 0 ? 0.55 : -0.55]);
+    });
+
+    // Fierce leonine head, white mustache muzzle & black snout stripe
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.35, 18, 16), coatMat, [0, 1.28, 0.62], [1.04, 0.96, 1.04]);
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.24, 16, 14), muzzleMat, [0, 1.16, 0.84], [1.26, 0.72, 0.78]);
+    // Signature dark cheek/mustache flares on white snout
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.11, 0.34, 6), muzzleMat, [s * 0.28, 1.13, 0.8], [1, 1, 0.6], [0, 0, s * -1.25]);
+    });
+    // Fierce glowing red eyes
+    addAnimeFace(root, { y: 1.33, z: 0.94, sep: 0.16, eyeSize: 0.082, irisHex: '#dc2626', fierce: true, mouth: 'none' });
+
+    // Iconic crimson star-shaped cheek fins flaring from both sides of the face!
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.16, 0.46, 5), maskMat, [s * 0.42, 1.28, 0.66], [0.9, 1, 0.42], [0.1, s * -0.25, s * -1.15]);
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.12, 0.36, 5), maskMat, [s * 0.38, 1.12, 0.68], [0.85, 1, 0.4], [0.15, s * -0.2, s * -1.65]);
+    });
+
+    // Iconic three-pronged golden forehead crown crest!
+    addOutlinedMesh(root, new THREE.ConeGeometry(0.14, 0.56, 6), crestGoldMat, [0, 1.72, 0.7], [1.1, 1, 0.38], [-0.15, 0, 0]);
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.1, 0.42, 6), crestGoldMat, [s * 0.2, 1.62, 0.68], [0.95, 1, 0.36], [-0.1, 0, s * -0.45]);
+    });
+
+    // Four muscular legs with iconic dark-grey ankle cuff rings & sturdy paws!
+    [
+      [-0.3, 0.34, 0.4],
+      [0.3, 0.34, 0.4],
+      [-0.3, 0.34, -0.42],
+      [0.3, 0.34, -0.42],
+    ].forEach(([lx, ly, lz]) => {
+      addOutlinedMesh(root, new THREE.CapsuleGeometry(0.125, 0.46, 10, 12), coatMat, [lx, ly, lz]);
+      // Ankle metallic cuff band
+      addOutlinedMesh(root, new THREE.CylinderGeometry(0.145, 0.145, 0.11, 14), plateMat, [lx, 0.18, lz]);
+      // Sturdy dark paw
+      addOutlinedMesh(root, new THREE.SphereGeometry(0.14, 12, 10), maneMat, [lx, 0.08, lz + 0.06], [1.05, 0.65, 1.28]);
+    });
+
+    root.scale.setScalar(1.1);
+    return root;
+  }
+
+  // #243 Raikou / #245 Suicune (Legendary Johto Beasts!)
+  if (id === 243 || id === 245) {
     const coatMat = animeMat(pal.primary);
     const maneMat = animeMat(pal.secondary);
     const crestMat = animeMat(pal.accent, { emissive: pal.accent, emissiveIntensity: 0.35 });
@@ -2191,7 +2609,7 @@ function buildPokemonBody(species: PokemonSpecies, isShiny = false): THREE.Group
     [[-0.28, 0.3, 0.38], [0.28, 0.3, 0.38], [-0.28, 0.3, -0.38], [0.28, 0.3, -0.38]].forEach(([lx, ly, lz]) => {
       addOutlinedMesh(root, new THREE.CapsuleGeometry(0.1, 0.44, 8, 10), coatMat, [lx, ly, lz]);
     });
-    // Flowing twin ribbons for Suicune / lightning tail for Raikou / volcanic plume for Entei
+    // Flowing twin ribbons for Suicune / lightning tail for Raikou
     [-1, 1].forEach((s) => {
       const rib = new THREE.CatmullRomCurve3([
         new THREE.Vector3(s * 0.14, 0.94, -0.48),
@@ -2268,7 +2686,997 @@ function buildPokemonBody(species: PokemonSpecies, isShiny = false): THREE.Group
   }
 
   // =========================================================================
-  // UPGRADED CEL-SHADED ANIME ARCHETYPE BUILDERS (ALL REMAINING 251 SPECIES)
+  // GENERATION 3 (HOENN #252–#386) DEDICATED VOLUMETRIC 3D ANIME MODELS
+  // =========================================================================
+
+  // #384 Rayquaza (Sky High Legendary Serpent — Shiny = Iconic Obsidian-Black & Gold!)
+  if (id === 384) {
+    const bodyCol = isShiny ? '#1c1f24' : '#16a34a';
+    const ringCol = isShiny ? '#facc15' : '#fde047';
+    const trimCol = '#ef4444';
+    const bodyMat = animeMat(bodyCol);
+    const ringMat = animeMat(ringCol, { emissive: isShiny ? '#ca8a04' : '#eab308', emissiveIntensity: 0.25 });
+    const trimMat = animeMat(trimCol);
+    const bellyMat = animeMat(isShiny ? '#2d323b' : '#22c55e');
+
+    // Majestic floating S-coiled serpentine spine
+    const spineCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 1.56, 0.36),
+      new THREE.Vector3(0.08, 1.32, 0.08),
+      new THREE.Vector3(0.46, 0.96, -0.05),
+      new THREE.Vector3(0.32, 0.56, -0.34),
+      new THREE.Vector3(-0.28, 0.42, -0.44),
+      new THREE.Vector3(-0.56, 0.72, -0.22),
+      new THREE.Vector3(-0.36, 1.06, -0.52),
+      new THREE.Vector3(0.14, 0.88, -0.84),
+      new THREE.Vector3(0.48, 0.58, -1.04),
+    ]);
+    addOutlinedMesh(root, new THREE.TubeGeometry(spineCurve, 34, 0.19, 12, false), bodyMat, [0, 0, 0]);
+
+    // Iconic glowing gold ring glyphs & lateral crimson-trimmed stabilizer fins along the coils
+    const ringTs = [0.16, 0.32, 0.48, 0.64, 0.78, 0.9];
+    const tmpTan = new THREE.Vector3();
+    const tmpUp = new THREE.Vector3(0, 1, 0);
+    const tmpQuat = new THREE.Quaternion();
+    ringTs.forEach((t, idx) => {
+      const pt = spineCurve.getPoint(t);
+      spineCurve.getTangent(t, tmpTan).normalize();
+      tmpQuat.setFromUnitVectors(tmpUp, tmpTan);
+
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.195, 0.032, 8, 18), ringMat);
+      ring.position.copy(pt);
+      ring.quaternion.copy(tmpQuat);
+      ring.rotateX(Math.PI / 2);
+      root.add(ring);
+
+      // Paired aerodynamic rudder fins at shoulders, mid-coil & tail
+      if (idx === 0 || idx === 2 || idx === 5) {
+        const finLen = idx === 0 ? 0.52 : idx === 2 ? 0.44 : 0.48;
+        [-1, 1].forEach((side) => {
+          const fin = addOutlinedMesh(
+            root,
+            new THREE.BoxGeometry(finLen, 0.045, 0.22),
+            bodyMat,
+            [pt.x + side * (finLen * 0.52 + 0.12), pt.y + 0.04, pt.z - 0.04],
+            [1, 1, 1],
+            [0.12, -side * 0.35, side * 0.28],
+          );
+          const edge = new THREE.Mesh(new THREE.BoxGeometry(finLen * 0.92, 0.052, 0.048), trimMat);
+          edge.position.set(0, 0, -0.095);
+          fin.add(edge);
+        });
+      }
+    });
+
+    // Sculpted dragon head with upper & lower swept horn crests and crimson-lined jaws
+    const head = new THREE.Group();
+    head.position.set(0, 1.62, 0.44);
+    addOutlinedMesh(head, new THREE.BoxGeometry(0.42, 0.26, 0.54), bodyMat, [0, 0.04, 0.06]);
+    addOutlinedMesh(head, new THREE.BoxGeometry(0.36, 0.12, 0.48), bellyMat, [0, -0.1, 0.1]);
+    // Crimson jaw outline & peeking ivory fangs
+    const gumLine = new THREE.Mesh(new THREE.BoxGeometry(0.39, 0.04, 0.48), trimMat);
+    gumLine.position.set(0, -0.04, 0.11);
+    head.add(gumLine);
+    [-1, 1].forEach((side) => {
+      addOutlinedMesh(head, new THREE.ConeGeometry(0.036, 0.11, 6), SHARED_WHITE_MAT, [side * 0.13, -0.08, 0.28], [1, 1, 1], [Math.PI, 0, 0]);
+      // Swept upper dragon horns + lower cheek horns
+      addOutlinedMesh(head, new THREE.ConeGeometry(0.065, 0.56, 8), bodyMat, [side * 0.18, 0.22, -0.22], [1, 1, 1], [-1.05, 0, -side * 0.32]);
+      addOutlinedMesh(head, new THREE.ConeGeometry(0.045, 0.36, 8), bodyMat, [side * 0.24, -0.02, -0.14], [1, 1, 1], [-1.3, 0, -side * 0.5]);
+      // Fierce glowing gold dragon eyes
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.056, 10, 8), ringMat);
+      eye.position.set(side * 0.16, 0.09, 0.25);
+      eye.scale.set(0.85, 0.65, 0.5);
+      head.add(eye);
+      const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.065, 0.04), SHARED_DARK_MAT);
+      pupil.position.set(side * 0.165, 0.09, 0.28);
+      head.add(pupil);
+    });
+    // Forehead gold glyph
+    const glyph = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.018, 6, 12), ringMat);
+    glyph.position.set(0, 0.17, 0.16);
+    glyph.rotation.x = Math.PI / 2;
+    head.add(glyph);
+    root.add(head);
+
+    // Muscular clawed dragon forelimbs tucked forward
+    [-1, 1].forEach((side) => {
+      addOutlinedMesh(root, new THREE.CapsuleGeometry(0.075, 0.28, 6, 10), bodyMat, [side * 0.26, 1.24, 0.28], [1, 1, 1], [0.55, 0, side * 0.42]);
+      [-0.045, 0, 0.045].forEach((off) => {
+        addOutlinedMesh(root, new THREE.ConeGeometry(0.022, 0.1, 6), SHARED_WHITE_MAT, [side * 0.32 + off, 1.12, 0.45], [1, 1, 1], [1.25, 0, 0]);
+      });
+    });
+
+    // Subtle emerald/gold atmospheric ozone ring aura
+    const aura = new THREE.Mesh(
+      new THREE.TorusGeometry(0.92, 0.018, 6, 28),
+      animeMat(isShiny ? '#facc15' : '#4ade80', { transparent: true, opacity: 0.45, emissive: isShiny ? '#facc15' : '#22c55e', emissiveIntensity: 0.55 }),
+    );
+    aura.position.set(0, 0.98, -0.15);
+    aura.rotation.set(1.25, 0.28, 0.18);
+    root.add(aura);
+    return root;
+  }
+
+  // #383 Groudon (Continent-Shaping Armored Kaiju — Shiny = Olive-Gold!)
+  if (id === 383) {
+    const armorMat = animeMat(isShiny ? '#a3a824' : '#dc2626');
+    const underMat = animeMat('#cbd5e1');
+    const seamMat = animeMat('#18181b');
+    const eyeMat = animeMat(isShiny ? '#22c55e' : '#facc15', { emissive: isShiny ? '#22c55e' : '#eab308', emissiveIntensity: 0.4 });
+    // Massive torso & layered plate armor
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.62, 18, 16), armorMat, [0, 0.88, -0.05], [1.1, 1.12, 1.15]);
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.46, 16, 14), underMat, [0, 0.72, 0.28], [0.95, 1.05, 0.65]);
+    // Iconic tectonic black seam lines across chest & shoulders
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.98, 0.07, 0.18), seamMat, [0, 1.06, 0.36]);
+    // Armored horned head
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.56, 0.38, 0.64), armorMat, [0, 1.54, 0.28]);
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.08, 0.42, 6), armorMat, [s * 0.26, 1.72, -0.02], [1, 1, 1], [-0.95, 0, -s * 0.45]);
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 0.05), eyeMat);
+      eye.position.set(s * 0.18, 1.58, 0.6);
+      root.add(eye);
+      // Heavy clawed arms & 4 white mega-claws
+      addOutlinedMesh(root, new THREE.BoxGeometry(0.32, 0.54, 0.32), armorMat, [s * 0.72, 1.04, 0.24], [1, 1, 1], [0.45, 0, -s * 0.28]);
+      [-0.08, 0, 0.08].forEach((off) => {
+        addOutlinedMesh(root, new THREE.ConeGeometry(0.045, 0.22, 6), SHARED_WHITE_MAT, [s * 0.78 + off, 0.78, 0.48], [1, 1, 1], [1.2, 0, 0]);
+      });
+      // Thick pillar legs & claws
+      addOutlinedMesh(root, new THREE.CylinderGeometry(0.24, 0.28, 0.56, 12), armorMat, [s * 0.38, 0.28, 0.05]);
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.06, 0.18, 6), SHARED_WHITE_MAT, [s * 0.38, 0.08, 0.32], [1, 1, 1], [1.45, 0, 0]);
+    });
+    // Dorsal spikes
+    [0.2, -0.1, -0.4].forEach((zOff, i) => {
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.1, 0.36, 6), seamMat, [0, 1.38 - i * 0.18, zOff - 0.25], [1, 1, 1], [-0.75, 0, 0]);
+    });
+    // Iconic broad 4-blade fanned kaiju tail
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.46, 0.22, 0.92), armorMat, [0, 0.42, -0.84], [1, 1, 1], [0.15, 0, 0]);
+    [-0.18, -0.06, 0.06, 0.18].forEach((xOff) => {
+      addOutlinedMesh(root, new THREE.BoxGeometry(0.08, 0.08, 0.36), armorMat, [xOff, 0.48, -1.36], [1, 1, 1], [0.22, 0, 0]);
+    });
+    return root;
+  }
+
+  // #382 Kyogre (Ocean Basin Leviathan — Shiny = Vivid Magenta-Pink!)
+  if (id === 382) {
+    const bodyMat = animeMat(isShiny ? '#c026d3' : '#1d4ed8');
+    const chinMat = animeMat('#f8fafc');
+    const runeMat = animeMat(isShiny ? '#f472b6' : '#ef4444', { emissive: '#ef4444', emissiveIntensity: 0.3 });
+    const eyeMat = animeMat('#facc15', { emissive: '#eab308', emissiveIntensity: 0.35 });
+    // Sleek whale-leviathan main body
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.58, 20, 16), bodyMat, [0, 0.96, 0.02], [1.18, 0.72, 1.72]);
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.46, 16, 14), chinMat, [0, 0.74, 0.22], [1.05, 0.42, 1.38]);
+    // Massive winged pectoral flippers with glowing crimson stripes & 4 white claw tips
+    [-1, 1].forEach((s) => {
+      const fin = addOutlinedMesh(root, new THREE.BoxGeometry(1.18, 0.12, 0.56), bodyMat, [s * 0.96, 0.94, 0.12], [1, 1, 1], [0.1, -s * 0.18, s * 0.16]);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.09), runeMat);
+      stripe.position.set(0, 0, 0.06);
+      fin.add(stripe);
+      [-0.14, -0.04, 0.06, 0.16].forEach((zOff) => {
+        const tip = new THREE.Mesh(new THREE.ConeGeometry(0.042, 0.18, 6), chinMat);
+        tip.position.set(s * 0.62, 0, zOff);
+        tip.rotation.z = -s * Math.PI / 2;
+        fin.add(tip);
+      });
+      // Glowing facial bands & golden eyes
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), eyeMat);
+      eye.position.set(s * 0.42, 1.02, 0.78);
+      root.add(eye);
+      const faceMark = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.28), runeMat);
+      faceMark.position.set(s * 0.34, 1.24, 0.52);
+      root.add(faceMark);
+    });
+    // Ribbon-forked ocean tail fluke
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(root, new THREE.BoxGeometry(0.46, 0.08, 0.62), bodyMat, [s * 0.26, 0.98, -1.16], [1, 1, 1], [0.24, s * 0.36, s * 0.15]);
+    });
+    return root;
+  }
+
+  // #385 Jirachi (Mythical Wish-Maker Star Sprite!)
+  if (id === 385) {
+    const whiteMat = animeMat('#f8fafc');
+    const starMat = animeMat('#facc15');
+    const tagMat = animeMat(isShiny ? '#ef4444' : '#38bdf8');
+    // Flowing white star-tunic body
+    addOutlinedMesh(root, new THREE.ConeGeometry(0.36, 0.76, 16), whiteMat, [0, 0.68, 0]);
+    // Cute round head + smiling face
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.3, 18, 16), whiteMat, [0, 1.26, 0.02]);
+    addAnimeFace(root, { y: 1.26, z: 0.31, sep: 0.11, eyeSize: 0.065, irisHex: '#0f172a', mouth: 'smile', mouthYOffset: 0.11 });
+    // Iconic 3-pointed golden star crown with hanging blue/red wish ribbons!
+    [0, -1, 1].forEach((dir) => {
+      const rx = dir === 0 ? 0 : 0;
+      const rz = dir === 0 ? 0 : -dir * 1.15;
+      const px = dir === 0 ? 0 : dir * 0.42;
+      const py = dir === 0 ? 1.66 : 1.38;
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.18, 0.54, 6), starMat, [px, py, -0.02], [1, 1, 0.65], [rx, 0, rz]);
+      // Hanging wish tag (tanzaku) at each star tip
+      addOutlinedMesh(root, new THREE.BoxGeometry(0.09, 0.24, 0.03), tagMat, [px + dir * 0.22, py + (dir === 0 ? 0.26 : -0.14), 0.02], [1, 1, 1], [0, 0, dir * 0.22]);
+    });
+    // Flowing twin white wish-streamers behind back
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(root, new THREE.BoxGeometry(0.16, 0.68, 0.05), whiteMat, [s * 0.34, 0.82, -0.26], [1, 1, 1], [0.22, 0, -s * 0.35]);
+    });
+    return root;
+  }
+
+  // #386 Deoxys (DNA Space Virus Mythical!)
+  if (id === 386) {
+    const redMat = animeMat(isShiny ? '#facc15' : '#ef4444');
+    const tealMat = animeMat(isShiny ? '#2dd4bf' : '#0d9488');
+    const orbMat = animeMat(isShiny ? '#38bdf8' : '#a855f7', { emissive: isShiny ? '#0284c7' : '#9333ea', emissiveIntensity: 0.65 });
+    // Sleek alien torso + glowing purple/cyan DNA core crystal
+    addOutlinedMesh(root, new THREE.CapsuleGeometry(0.24, 0.58, 10, 14), redMat, [0, 1.02, 0]);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.18, 0), orbMat);
+    core.position.set(0, 1.08, 0.22);
+    root.add(core);
+    // Triangular space-visor head
+    addOutlinedMesh(root, new THREE.ConeGeometry(0.32, 0.44, 6), redMat, [0, 1.66, 0.02], [1.2, 1, 0.75]);
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.34, 0.16, 0.18), tealMat, [0, 1.54, 0.18]);
+    [-1, 1].forEach((s) => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), SHARED_WHITE_MAT);
+      eye.position.set(s * 0.09, 1.54, 0.28);
+      root.add(eye);
+      // Iconic double-helix coiled ribbon arms!
+      for (let k = 0; k < 4; k++) {
+        const t = k / 3;
+        addOutlinedMesh(
+          root,
+          new THREE.TorusGeometry(0.085, 0.035, 6, 12),
+          k % 2 === 0 ? redMat : tealMat,
+          [s * (0.34 + t * 0.42), 1.18 - t * 0.18, 0.08 + Math.sin(k * 1.4) * 0.1],
+          [1, 1, 1],
+          [0.4, s * 0.5, 0.8],
+        );
+      }
+      // Agile tapered legs
+      addOutlinedMesh(root, new THREE.CapsuleGeometry(0.09, 0.48, 8, 10), redMat, [s * 0.18, 0.36, 0], [1, 1, 1], [0, 0, -s * 0.12]);
+    });
+    return root;
+  }
+
+  // #376 Metagross (Four-Legged Steel Supercomputer — Shiny = Iconic Silver & Gold X!)
+  if (id === 376) {
+    const steelMat = pbrMat(isShiny ? '#e2e8f0' : '#2563eb', { metalness: 0.45, roughness: 0.25 });
+    const crossMat = pbrMat(isShiny ? '#facc15' : '#cbd5e1', { metalness: 0.6, roughness: 0.2 });
+    const eyeMat = animeMat('#ef4444', { emissive: '#dc2626', emissiveIntensity: 0.45 });
+    // Armored saucer body core
+    addOutlinedMesh(root, new THREE.CylinderGeometry(0.68, 0.56, 0.42, 16), steelMat, [0, 0.78, 0]);
+    // Iconic metallic X faceplate
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.76, 0.13, 0.12), crossMat, [0, 0.82, 0.6], [1, 1, 1], [0, 0, 0.62]);
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.76, 0.13, 0.12), crossMat, [0, 0.82, 0.6], [1, 1, 1], [0, 0, -0.62]);
+    // Glowing crimson eyes peeking beside the X
+    [-1, 1].forEach((s) => {
+      const eye = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.06), eyeMat);
+      eye.position.set(s * 0.28, 0.84, 0.62);
+      root.add(eye);
+    });
+    // Four massive spider-walker steel crusher legs with 3 metallic claws each
+    [
+      [-0.78, 0.52],
+      [0.78, 0.52],
+      [-0.78, -0.52],
+      [0.78, -0.52],
+    ].forEach(([lx, lz]) => {
+      addOutlinedMesh(
+        root,
+        new THREE.CylinderGeometry(0.14, 0.24, 0.76, 10),
+        steelMat,
+        [lx, 0.4, lz],
+        [1, 1, 1],
+        [lz > 0 ? 0.28 : -0.28, 0, lx > 0 ? -0.32 : 0.32],
+      );
+      addOutlinedMesh(root, new THREE.SphereGeometry(0.16, 10, 10), crossMat, [lx * 0.82, 0.72, lz * 0.82]);
+    });
+    return root;
+  }
+
+  // #282 Gardevoir (Graceful Gown Psychic — Shiny = Sky-Blue Hair!)
+  if (id === 282) {
+    const gownMat = animeMat('#f8fafc');
+    const hairMat = animeMat(isShiny ? '#38bdf8' : '#22c55e');
+    const finMat = animeMat(isShiny ? '#f97316' : '#ef4444');
+    // Flowing flared ballgown & colored inner lining
+    addOutlinedMesh(root, new THREE.ConeGeometry(0.62, 1.18, 20), gownMat, [0, 0.62, 0]);
+    const inner = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.92, 16), hairMat);
+    inner.position.set(0, 0.48, 0.05);
+    root.add(inner);
+    // Slender torso + iconic crimson chest fin
+    addOutlinedMesh(root, new THREE.CapsuleGeometry(0.15, 0.32, 8, 12), gownMat, [0, 1.24, 0]);
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.06, 0.28, 0.34), finMat, [0, 1.24, 0.14]);
+    // Head with bobbed emerald/sky-blue helmet hair & side curls
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.24, 16, 16), gownMat, [0, 1.64, 0.02]);
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.26, 16, 14, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat, [0, 1.68, -0.02]);
+    addAnimeFace(root, { y: 1.62, z: 0.25, sep: 0.09, eyeSize: 0.052, irisHex: isShiny ? '#f97316' : '#dc2626', mouth: 'smile', mouthYOffset: 0.09 });
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.09, 0.32, 8), hairMat, [s * 0.24, 1.54, 0.06], [1, 1, 1], [0, 0, s * 0.35]);
+      addOutlinedMesh(root, new THREE.CapsuleGeometry(0.055, 0.46, 6, 10), hairMat, [s * 0.34, 1.18, 0.12], [1, 1, 1], [0.25, 0, s * 0.55]);
+    });
+    return root;
+  }
+
+  // #373 Salamence (Sweeping Crimson-Winged Dragon — Shiny = Emerald Green!)
+  if (id === 373) {
+    const bodyMat = animeMat(isShiny ? '#22c55e' : '#2563eb');
+    const wingMat = animeMat(isShiny ? '#f97316' : '#ef4444');
+    const bellyMat = animeMat('#e2e8f0');
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.48, 18, 16), bodyMat, [0, 0.68, 0], [1.0, 0.85, 1.55]);
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.38, 14, 12), bellyMat, [0, 0.52, 0.12], [0.92, 0.55, 1.25]);
+    // Dragon neck & horned head
+    addOutlinedMesh(root, new THREE.CylinderGeometry(0.18, 0.24, 0.48, 12), bodyMat, [0, 1.06, 0.52], [1, 1, 1], [0.35, 0, 0]);
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.36, 0.26, 0.48), bodyMat, [0, 1.32, 0.72]);
+    addAnimeFace(root, { y: 1.36, z: 0.96, sep: 0.12, eyeSize: 0.06, irisHex: '#facc15', fierce: true, mouth: 'grin', mouthYOffset: 0.1 });
+    // Iconic massive double-crescent crimson wings!
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.lineTo(1.35, 0.62);
+    wingShape.lineTo(1.05, -0.35);
+    wingShape.lineTo(0.28, -0.25);
+    wingShape.closePath();
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.06, bevelEnabled: false });
+    [-1, 1].forEach((s) => {
+      const w = addOutlinedMesh(root, wingGeo, wingMat, [s * 0.24, 0.98, 0.05], [s, 1, 1], [-0.15, -s * 0.22, s * 0.18]);
+      void w;
+      // 3 swept crimson cheek-fins
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.05, 0.26, 6), wingMat, [s * 0.24, 1.32, 0.66], [1, 1, 1], [0, 0, -s * 1.1]);
+      // 4 sturdy dragon legs
+      addOutlinedMesh(root, new THREE.CapsuleGeometry(0.13, 0.34, 8, 10), bodyMat, [s * 0.38, 0.28, 0.36]);
+      addOutlinedMesh(root, new THREE.CapsuleGeometry(0.13, 0.34, 8, 10), bodyMat, [s * 0.38, 0.28, -0.36]);
+    });
+    addOutlinedMesh(root, new THREE.ConeGeometry(0.16, 0.95, 10), bodyMat, [0, 0.62, -0.98], [1, 1, 1], [-1.35, 0, 0]);
+    return root;
+  }
+
+  // Hoenn Starters: #252 Treecko, #255 Torchic, #258 Mudkip
+  if (id === 252 || id === 255 || id === 258) {
+    const bodyMat = animeMat(pal.primary);
+    const secMat = animeMat(pal.secondary);
+    const accMat = animeMat(pal.accent);
+    if (id === 252) {
+      // Treecko: sleek gecko biped, crimson belly, big twin-leaf tail & yellow eyes
+      addOutlinedMesh(root, new THREE.CapsuleGeometry(0.24, 0.44, 10, 14), bodyMat, [0, 0.62, 0]);
+      addOutlinedMesh(root, new THREE.SphereGeometry(0.21, 14, 12), secMat, [0, 0.58, 0.14], [0.95, 1.15, 0.55]);
+      addOutlinedMesh(root, new THREE.SphereGeometry(0.32, 18, 16), bodyMat, [0, 1.18, 0.08], [1.05, 0.88, 1.15]);
+      addAnimeFace(root, { y: 1.22, z: 0.41, sep: 0.14, eyeSize: 0.095, irisHex: pal.accent, mouth: 'smile', mouthYOffset: 0.13 });
+      // Twin-lobed deep green gecko tail
+      [-1, 1].forEach((s) => {
+        addOutlinedMesh(root, new THREE.SphereGeometry(0.2, 14, 12), animeMat(isShiny ? '#dc2626' : '#15803d'), [s * 0.14, 0.64, -0.56], [0.75, 1.35, 1.45], [-0.45, s * 0.25, 0]);
+        addOutlinedMesh(root, new THREE.CapsuleGeometry(0.07, 0.24, 6, 8), bodyMat, [s * 0.28, 0.72, 0.12], [1, 1, 1], [0.2, 0, s * 0.5]);
+        addOutlinedMesh(root, new THREE.CapsuleGeometry(0.08, 0.24, 6, 8), bodyMat, [s * 0.18, 0.22, 0.04]);
+      });
+      return root;
+    }
+    if (id === 255) {
+      // Torchic: fluffy orange chick with golden 3-feather flame head crest & neck ruff!
+      addOutlinedMesh(root, new THREE.SphereGeometry(0.34, 18, 16), bodyMat, [0, 0.56, 0]);
+      addOutlinedMesh(root, new THREE.TorusGeometry(0.26, 0.1, 8, 16), secMat, [0, 0.82, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
+      addOutlinedMesh(root, new THREE.SphereGeometry(0.36, 18, 16), bodyMat, [0, 1.16, 0.04]);
+      addAnimeFace(root, { y: 1.18, z: 0.39, sep: 0.14, eyeSize: 0.08, irisHex: '#0f172a', mouth: 'none' });
+      addOutlinedMesh(root, new THREE.ConeGeometry(0.07, 0.16, 6), secMat, [0, 1.08, 0.44], [1, 1, 1], [Math.PI / 2, 0, 0]);
+      [-0.38, 0, 0.38].forEach((ang, idx) => {
+        addOutlinedMesh(root, new THREE.ConeGeometry(0.09, idx === 1 ? 0.4 : 0.3, 8), secMat, [Math.sin(ang) * 0.14, 1.56, -0.02], [1, 1, 0.6], [0, 0, -ang]);
+      });
+      [-1, 1].forEach((s) => {
+        addOutlinedMesh(root, new THREE.CylinderGeometry(0.045, 0.045, 0.28, 8), secMat, [s * 0.14, 0.16, 0.04]);
+      });
+      return root;
+    }
+    // #258 Mudkip: adorable blue axolotl-mudfish with tall head fin, orange cheek gills & light-blue tail fin!
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.34, 18, 16), bodyMat, [0, 0.48, -0.05], [0.95, 0.82, 1.25]);
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.36, 18, 16), bodyMat, [0, 0.92, 0.26]);
+    addAnimeFace(root, { y: 0.96, z: 0.61, sep: 0.15, eyeSize: 0.072, irisHex: '#0f172a', mouth: 'smile', mouthYOffset: 0.12 });
+    // Iconic vertical head radar fin
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.07, 0.46, 0.26), bodyMat, [0, 1.38, 0.24], [1, 1, 1], [-0.18, 0, 0]);
+    // Star-spiked orange cheek gills
+    [-1, 1].forEach((s) => {
+      addOutlinedMesh(root, new THREE.SphereGeometry(0.12, 10, 10), secMat, [s * 0.38, 0.88, 0.3], [0.7, 1.0, 0.7]);
+      [-0.35, 0.35].forEach((a) => {
+        addOutlinedMesh(root, new THREE.ConeGeometry(0.045, 0.18, 6), secMat, [s * 0.48, 0.88 + a * 0.14, 0.3], [1, 1, 1], [0, 0, -s * (1.57 - a)]);
+      });
+      // 4 sturdy blue paws
+      addOutlinedMesh(root, new THREE.CapsuleGeometry(0.085, 0.18, 6, 8), bodyMat, [s * 0.22, 0.16, 0.22]);
+      addOutlinedMesh(root, new THREE.CapsuleGeometry(0.085, 0.18, 6, 8), bodyMat, [s * 0.22, 0.16, -0.22]);
+    });
+    // Broad pale-blue mudfish tail fin
+    addOutlinedMesh(root, new THREE.BoxGeometry(0.07, 0.56, 0.38), accMat, [0, 0.68, -0.62], [1, 1, 1], [-0.32, 0, 0]);
+    return root;
+  }
+
+  // =========================================================================
+  // GENERATION 5 (UNOVA) — 1-TO-1 VOLUMETRIC 3D SCULPTURE: #643 Reshiram
+  // Matches official artwork proportions & silhouette with rich 3D PBR volume!
+  // =========================================================================
+  if (id === 643) {
+    // Rich volumetric PBR materials (varied roughness/metalness per Three.js studio standards)
+    const furMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(isShiny ? '#fffbeb' : '#f8fafc'),
+      roughness: 0.58,
+      metalness: 0.04,
+    });
+    const furShadeMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(isShiny ? '#fef3c7' : '#e2e9f6'),
+      roughness: 0.64,
+      metalness: 0.06,
+    });
+    const ringMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(isShiny ? '#f59e0b' : '#cfd7ea'),
+      roughness: isShiny ? 0.18 : 0.24,
+      metalness: isShiny ? 0.88 : 0.72,
+      clearcoat: 0.65,
+      clearcoatRoughness: 0.14,
+      emissive: new THREE.Color(isShiny ? '#b45309' : '#64748b'),
+      emissiveIntensity: isShiny ? 0.22 : 0.06,
+    });
+    const clawMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(isShiny ? '#d6cfc0' : '#b6c2da'),
+      roughness: 0.3,
+      metalness: 0.52,
+    });
+    const seamMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(isShiny ? '#85583a' : '#8b98b5'),
+      roughness: 0.48,
+      metalness: 0.38,
+    });
+    const eyeIrisMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(isShiny ? '#a855f7' : '#0ea5e9'),
+      emissive: new THREE.Color(isShiny ? '#9333ea' : '#38bdf8'),
+      emissiveIntensity: 0.75,
+      roughness: 0.12,
+      metalness: 0.1,
+    });
+    const turboCoreMat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(isShiny ? '#ef4444' : '#fb923c'),
+      emissive: new THREE.Color(isShiny ? '#dc2626' : '#f97316'),
+      emissiveIntensity: 1.25,
+      roughness: 0.2,
+    });
+
+    // Helper for tapered organic 3D feathers / fur spikes (elliptical cross-section with crisp ink hull)
+    const addFeatherBlade = (
+      parent: THREE.Group,
+      mat: THREE.Material,
+      pos: [number, number, number],
+      radius: number,
+      length: number,
+      rot: [number, number, number],
+      scale: [number, number, number] = [1, 1, 0.45],
+      outline = 1.032,
+    ) => {
+      const geo = new THREE.ConeGeometry(radius, length, 10);
+      geo.translate(0, length * 0.5, 0); // pivot cleanly at base!
+      return addOutlinedMesh(parent, geo, mat, pos, scale, rot, outline);
+    };
+
+    // Helper for smooth continuous tapered 3D organic tube along a CatmullRomCurve3 (flowing mane & flame tail!)
+    const createTaperedTubeGeo = (
+      curve: THREE.CatmullRomCurve3,
+      tubularSegments: number,
+      radialSegments: number,
+      rStart: number,
+      rEnd: number,
+      bulge = 0.15,
+      inflate = 1.0,
+    ): THREE.BufferGeometry => {
+      const frames = curve.computeFrenetFrames(tubularSegments, false);
+      const positions: number[] = [];
+      const uvs: number[] = [];
+      const indices: number[] = [];
+      const p = new THREE.Vector3();
+      const v = new THREE.Vector3();
+
+      for (let i = 0; i <= tubularSegments; i++) {
+        const t = i / tubularSegments;
+        curve.getPointAt(t, p);
+        const N = frames.normals[i];
+        const B = frames.binormals[i];
+        const r = Math.max(0.008, THREE.MathUtils.lerp(rStart, rEnd, Math.pow(t, 0.85)) * (1 + Math.sin(t * Math.PI) * bulge)) * inflate;
+
+        for (let j = 0; j <= radialSegments; j++) {
+          const u = j / radialSegments;
+          const theta = u * Math.PI * 2;
+          const sin = Math.sin(theta);
+          const cos = -Math.cos(theta);
+          v.x = p.x + r * (cos * N.x + sin * B.x);
+          v.y = p.y + r * (cos * N.y + sin * B.y);
+          v.z = p.z + r * (cos * N.z + sin * B.z);
+          positions.push(v.x, v.y, v.z);
+          uvs.push(t, u);
+        }
+      }
+
+      const stride = radialSegments + 1;
+      for (let i = 0; i < tubularSegments; i++) {
+        for (let j = 0; j < radialSegments; j++) {
+          const a = i * stride + j;
+          const b = (i + 1) * stride + j;
+          const c = (i + 1) * stride + (j + 1);
+          const d = i * stride + (j + 1);
+          indices.push(a, b, d);
+          indices.push(b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    };
+
+    const addTaperedPlume = (
+      parent: THREE.Group,
+      mat: THREE.Material,
+      pts: THREE.Vector3[],
+      rStart: number,
+      rEnd: number,
+      steps = 20,
+    ) => {
+      const curve = new THREE.CatmullRomCurve3(pts);
+      const geo = createTaperedTubeGeo(curve, steps, 12, rStart, rEnd, 0.16, 1.0);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = true;
+      parent.add(mesh);
+      // True normal-inflated BackSide ink outline (no origin-scale offset drift!)
+      const outlineGeo = createTaperedTubeGeo(curve, steps, 12, rStart, rEnd, 0.16, 1.09);
+      parent.add(new THREE.Mesh(outlineGeo, SHARED_OUTLINE_MAT));
+    };
+
+    // -----------------------------------------------------------------------
+    // 1. PROUD STREAMLINED TORSO, CHEST FUR TUFT & LOWER PELVIS FUR KEEL
+    // -----------------------------------------------------------------------
+    // Lower pelvis & hips core
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.32, 20, 18), furMat, [0, 0.72, -0.02], [0.92, 1.06, 1.08], [0.1, 0, 0], 1.028);
+    // Mid waist bridge
+    addOutlinedMesh(root, new THREE.CylinderGeometry(0.24, 0.29, 0.46, 18), furMat, [0, 0.96, 0.06], [0.92, 1.0, 0.96], [0.22, 0, 0], 1.028);
+    // Proud rounded avian-dragon breast thrust forward
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.33, 22, 18), furMat, [0, 1.12, 0.16], [0.88, 1.16, 1.04], [0.18, 0, 0], 1.028);
+    // Upper shoulder mantle
+    addOutlinedMesh(root, new THREE.SphereGeometry(0.24, 18, 16), furMat, [0, 1.36, 0.11], [1.06, 0.84, 0.92], [0, 0, 0], 1.028);
+
+    // Iconic jagged V-shaped white chest fur tufts rising up the front chest
+    addFeatherBlade(root, furMat, [0, 1.12, 0.44], 0.105, 0.34, [0.18, 0, 0], [0.95, 1.0, 0.42]);
+    [-1, 1].forEach((s) => {
+      addFeatherBlade(root, furMat, [s * 0.11, 1.08, 0.41], 0.092, 0.29, [0.22, s * 0.25, -s * 0.26], [0.9, 1.0, 0.42]);
+      addFeatherBlade(root, furShadeMat, [s * 0.19, 1.03, 0.34], 0.078, 0.22, [0.26, s * 0.42, -s * 0.42], [0.85, 1.0, 0.4]);
+    });
+
+    // Iconic forward-downward pointed white fur keel under the pelvis (between legs!)
+    addFeatherBlade(root, furMat, [0, 0.56, 0.12], 0.155, 0.42, [2.15, 0, 0], [0.72, 1.0, 0.72], 1.032);
+    addFeatherBlade(root, furShadeMat, [0, 0.5, 0.06], 0.11, 0.28, [2.45, 0, 0], [0.7, 1.0, 0.65], 1.03);
+
+    // -----------------------------------------------------------------------
+    // 2. LONG GRACEFUL NECK & DUAL METALLIC NECK RINGS
+    // -----------------------------------------------------------------------
+    const neckCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 1.34, 0.11),
+      new THREE.Vector3(0, 1.54, 0.17),
+      new THREE.Vector3(0, 1.74, 0.20),
+      new THREE.Vector3(0, 1.94, 0.23),
+    ]);
+    addOutlinedMesh(root, new THREE.TubeGeometry(neckCurve, 18, 0.115, 14, false), furMat, [0, 0, 0], [1, 1, 1], [0, 0, 0], 1.032);
+
+    // Spiky white fur tufts right at base & above the neck rings
+    [-1, 1].forEach((s) => {
+      addFeatherBlade(root, furMat, [s * 0.09, 1.36, 0.19], 0.055, 0.18, [0.3, 0, -s * 0.28], [0.8, 1, 0.5]);
+      addFeatherBlade(root, furMat, [s * 0.075, 1.72, 0.15], 0.05, 0.19, [-0.18, 0, -s * 0.22], [0.8, 1, 0.5]);
+    });
+    addFeatherBlade(root, furMat, [0, 1.74, 0.12], 0.058, 0.2, [-0.28, 0, 0], [0.85, 1, 0.45]);
+
+    // Iconic TWO parallel metallic rings wrapped tightly around the mid-neck!
+    [
+      { y: 1.52, z: 0.165, rTop: 0.144, rBot: 0.152, h: 0.072, tilt: 0.28 },
+      { y: 1.635, z: 0.19, rTop: 0.136, rBot: 0.143, h: 0.068, tilt: 0.22 },
+    ].forEach((ring) => {
+      const rg = new THREE.Group();
+      rg.position.set(0, ring.y, ring.z);
+      rg.rotation.x = ring.tilt;
+      addOutlinedMesh(rg, new THREE.CylinderGeometry(ring.rTop, ring.rBot, ring.h, 24), ringMat, [0, 0, 0], [1, 1, 1], [0, 0, 0], 1.038);
+      // Beveled metallic top & bottom highlight rims
+      const rimTop = new THREE.Mesh(new THREE.TorusGeometry(ring.rTop * 0.99, 0.012, 8, 24), ringMat);
+      rimTop.rotation.x = Math.PI / 2;
+      rimTop.position.y = ring.h * 0.46;
+      rg.add(rimTop);
+      const rimBot = new THREE.Mesh(new THREE.TorusGeometry(ring.rBot * 0.99, 0.012, 8, 24), ringMat);
+      rimBot.rotation.x = Math.PI / 2;
+      rimBot.position.y = -ring.h * 0.46;
+      rg.add(rimBot);
+      root.add(rg);
+    });
+
+    // -----------------------------------------------------------------------
+    // 3. NOBLE LUPINE-DRAGON HEAD, PIERCING BLUE EYES & FLOWING MANE PLUMES
+    // -----------------------------------------------------------------------
+    const head = new THREE.Group();
+    head.position.set(0, 1.98, 0.25);
+    head.rotation.x = 0.03;
+
+    // Sleek cranium & upper forehead dome
+    addOutlinedMesh(head, new THREE.SphereGeometry(0.165, 18, 16), furMat, [0, 0.02, -0.02], [0.88, 0.84, 1.15], [0, 0, 0], 1.035);
+
+    // Tapered wolf-dragon snout (narrow dorsal bridge + rounded nose tip + angular lower jaw!)
+    const snoutGeo = new THREE.ConeGeometry(0.125, 0.34, 14);
+    snoutGeo.rotateX(Math.PI / 2);
+    addOutlinedMesh(head, snoutGeo, furMat, [0, -0.005, 0.16], [0.88, 0.72, 1.0], [0.06, 0, 0], 1.035);
+    // Blunt nose tip pad
+    addOutlinedMesh(head, new THREE.SphereGeometry(0.052, 12, 10), furMat, [0, -0.015, 0.305], [0.95, 0.78, 0.92], [0, 0, 0], 1.035);
+    // Lower sleek jawline & chin
+    addOutlinedMesh(head, new THREE.SphereGeometry(0.115, 14, 12), furShadeMat, [0, -0.065, 0.11], [0.78, 0.54, 1.28], [0.08, 0, 0], 1.032);
+
+    // Subtle dark noble mouth line & nostrils
+    const mouthLine = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.007, 6, 16, Math.PI * 0.72), SHARED_DARK_MAT);
+    mouthLine.position.set(0, -0.055, 0.175);
+    mouthLine.rotation.set(Math.PI * 0.52, 0, Math.PI * 0.14);
+    head.add(mouthLine);
+
+    // Iconic swept-back crown tuft & spiky cheek fur flares
+    addFeatherBlade(head, furMat, [0, 0.12, -0.03], 0.072, 0.28, [-0.95, 0, 0], [0.68, 1.0, 1.15], 1.035);
+    [-1, 1].forEach((s) => {
+      // Cheek spiky fur blades flaring back & down beneath the eyes
+      addFeatherBlade(head, furMat, [s * 0.115, -0.045, 0.04], 0.056, 0.19, [-0.32, s * 0.28, -s * 1.18], [0.75, 1.0, 0.55], 1.035);
+      addFeatherBlade(head, furMat, [s * 0.085, -0.085, 0.01], 0.044, 0.15, [-0.2, s * 0.18, -s * 1.78], [0.75, 1.0, 0.55], 1.035);
+
+      // Nostril slit
+      const nostril = new THREE.Mesh(new THREE.SphereGeometry(0.01, 6, 6), SHARED_DARK_MAT);
+      nostril.position.set(s * 0.032, -0.004, 0.328);
+      nostril.scale.set(0.7, 1.2, 0.6);
+      head.add(nostril);
+
+      // Iconic piercing narrow turquoise-blue eyes (violet on Shiny!) framed in dark liner
+      const eyeGrp = new THREE.Group();
+      eyeGrp.position.set(s * 0.095, 0.035, 0.135);
+      eyeGrp.rotation.y = s * 0.54;
+      eyeGrp.rotation.z = -s * 0.22;
+
+      const liner = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), SHARED_DARK_MAT);
+      liner.scale.set(1.55, 0.54, 0.32);
+      eyeGrp.add(liner);
+
+      const iris = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), eyeIrisMat);
+      iris.scale.set(1.38, 0.44, 0.34);
+      iris.position.set(0, 0, 0.009);
+      eyeGrp.add(iris);
+
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.016, 8, 8), SHARED_DARK_MAT);
+      pupil.scale.set(0.95, 0.72, 0.36);
+      pupil.position.set(s * 0.006, 0, 0.017);
+      eyeGrp.add(pupil);
+
+      const glint = new THREE.Mesh(new THREE.SphereGeometry(0.009, 6, 6), SHARED_WHITE_MAT);
+      glint.position.set(-s * 0.014, 0.007, 0.022);
+      eyeGrp.add(glint);
+
+      head.add(eyeGrp);
+    });
+
+    // Iconic Billowing Cloud-Hood & Flowing Twin White Hair-Mane Ribbons trailing behind the head!
+    // Plush billowing hood curving over & behind the crown
+    addOutlinedMesh(head, new THREE.SphereGeometry(0.18, 18, 16), furMat, [0, 0.06, -0.15], [1.08, 0.92, 1.38], [-0.24, 0, 0], 1.032);
+    addOutlinedMesh(head, new THREE.SphereGeometry(0.15, 16, 14), furShadeMat, [0, -0.02, -0.32], [1.04, 0.86, 1.28], [-0.32, 0, 0], 1.032);
+
+    // Primary flowing sinuous white hair-mane ribbon streaming far behind the shoulders (just like in the artwork!)
+    addTaperedPlume(
+      head,
+      furMat,
+      [
+        new THREE.Vector3(0, 0.0, -0.26),
+        new THREE.Vector3(0, -0.18, -0.52),
+        new THREE.Vector3(0.04, -0.34, -0.78),
+        new THREE.Vector3(-0.03, -0.26, -1.04),
+        new THREE.Vector3(0.02, -0.36, -1.28),
+      ],
+      0.135,
+      0.016,
+      22,
+    );
+    // Secondary softer undulating mane locks flanking the main plume for full 3D hair volume!
+    [-1, 1].forEach((s) => {
+      addTaperedPlume(
+        head,
+        furShadeMat,
+        [
+          new THREE.Vector3(s * 0.09, -0.02, -0.22),
+          new THREE.Vector3(s * 0.16, -0.24, -0.44),
+          new THREE.Vector3(s * 0.12, -0.34, -0.68),
+          new THREE.Vector3(s * 0.06, -0.38, -0.88),
+        ],
+        0.092,
+        0.014,
+        16,
+      );
+    });
+    root.add(head);
+
+    // -----------------------------------------------------------------------
+    // 4. MASSIVE ANGELIC ARM-WINGS WITH 4 SILVER WRIST CLAWS & 5 PRIMARY BLADES
+    // -----------------------------------------------------------------------
+    // Build positive-scale extruded shapes per side so triangle winding & BackSide outlines stay 100% crisp on BOTH wings!
+    const makeWingSailGeo = (s: number) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0);
+      sh.quadraticCurveTo(s * 0.24, 0.42, s * 0.48, 0.56);
+      sh.quadraticCurveTo(s * 0.88, 0.78, s * 1.32, 0.62);
+      sh.lineTo(s * 1.22, 0.24);
+      sh.quadraticCurveTo(s * 0.88, 0.04, s * 0.56, 0.08);
+      sh.quadraticCurveTo(s * 0.26, -0.08, 0, -0.14);
+      sh.closePath();
+      const geo = new THREE.ExtrudeGeometry(sh, {
+        depth: 0.075,
+        bevelEnabled: true,
+        bevelThickness: 0.028,
+        bevelSize: 0.024,
+        bevelSegments: 3,
+      });
+      geo.translate(0, 0, -0.0375);
+      return geo;
+    };
+
+    const makeBladeGeo = (s: number, lenScale: number) => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, -0.068);
+      sh.quadraticCurveTo(s * 0.45 * lenScale, -0.055, s * 0.92 * lenScale, 0.0);
+      sh.quadraticCurveTo(s * 0.45 * lenScale, 0.068, 0, 0.072);
+      sh.closePath();
+      const geo = new THREE.ExtrudeGeometry(sh, {
+        depth: 0.036,
+        bevelEnabled: true,
+        bevelThickness: 0.014,
+        bevelSize: 0.012,
+        bevelSegments: 2,
+      });
+      geo.translate(0, 0, -0.018);
+      return geo;
+    };
+
+    [-1, 1].forEach((s) => {
+      const wingPivot = new THREE.Group();
+      wingPivot.position.set(s * 0.22, 1.34, 0.06);
+      wingPivot.name = s === -1 ? 'wing_left' : 'wing_right';
+
+      // Inner sub-group sweeps the wings majestically outward & backward (+s * 0.44 sweeps BOTH sides toward -Z!)
+      const wingBody = new THREE.Group();
+      wingBody.rotation.set(-0.06, s * 0.44, s * 0.14);
+
+      // Muscular upper wing-arm rising from shoulder to wrist knuckle
+      const armCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(s * 0.24, 0.28, 0.05),
+        new THREE.Vector3(s * 0.48, 0.56, 0.08),
+      ]);
+      addOutlinedMesh(wingBody, new THREE.TubeGeometry(armCurve, 12, 0.095, 12, false), furMat, [0, 0, 0], [1, 1, 1], [0, 0, 0], 1.035);
+
+      // Prominent wrist/knuckle joint
+      addOutlinedMesh(wingBody, new THREE.SphereGeometry(0.115, 14, 12), furMat, [s * 0.49, 0.58, 0.08], [1.05, 1.0, 0.95], [0, 0, 0], 1.035);
+
+      // ICONIC 4 SHARP SILVER WRIST CLAWS (exact 1-to-1 match to the 4 claws on each wing edge!)
+      const clawSpecs = [
+        { ox: 0.02, oy: 0.12, oz: 0.05, rx: 0.35, rz: -0.68, len: 0.22 },
+        { ox: 0.04, oy: 0.05, oz: 0.08, rx: 0.45, rz: -0.92, len: 0.25 },
+        { ox: 0.03, oy: -0.02, oz: 0.07, rx: 0.52, rz: -1.16, len: 0.21 },
+        { ox: -0.01, oy: -0.08, oz: 0.05, rx: 0.58, rz: -1.38, len: 0.16 },
+      ];
+      clawSpecs.forEach((c) => {
+        const cGeo = new THREE.ConeGeometry(0.026, c.len, 8);
+        cGeo.translate(0, c.len * 0.5, 0);
+        addOutlinedMesh(
+          wingBody,
+          cGeo,
+          clawMat,
+          [s * (0.49 + c.ox), 0.58 + c.oy, 0.08 + c.oz],
+          [1, 1, 0.78],
+          [c.rx, s * 0.22, s * c.rz],
+          1.05,
+        );
+      });
+
+      // Arched thick upper feather ridge sweeping outward from wrist
+      const sparCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.49, 0.58, 0.06),
+        new THREE.Vector3(s * 0.88, 0.73, -0.04),
+        new THREE.Vector3(s * 1.32, 0.60, -0.14),
+      ]);
+      addOutlinedMesh(wingBody, new THREE.TubeGeometry(sparCurve, 14, 0.082, 12, false), furMat, [0, 0, 0], [1, 1, 1], [0, 0, 0], 1.032);
+
+      // Volumetric 3D beveled main feathered wing sail (positive scale on BOTH sides!)
+      const sideSailGeo = makeWingSailGeo(s);
+      addOutlinedMesh(
+        wingBody,
+        sideSailGeo,
+        furMat,
+        [0, 0, -0.02],
+        [1, 1, 1],
+        [0, 0, 0],
+        1.022,
+      );
+
+      // Secondary layered plush feather coverts along mid-wing for rich 3D depth
+      addOutlinedMesh(
+        wingBody,
+        sideSailGeo,
+        furShadeMat,
+        [s * 0.12, -0.08, -0.055],
+        [0.78, 0.72, 0.75],
+        [0, 0, s * 0.04],
+        1.02,
+      );
+
+      // 5 LONG SEPARATED PRIMARY WING FEATHER BLADES fanning dramatically outward!
+      const primaryFeathers = [
+        { x: 1.24, y: 0.58, z: -0.11, rotZ: -0.16, lenScale: 0.96, mat: furMat },
+        { x: 1.18, y: 0.45, z: -0.13, rotZ: -0.34, lenScale: 0.88, mat: furMat },
+        { x: 1.06, y: 0.31, z: -0.14, rotZ: -0.52, lenScale: 0.78, mat: furShadeMat },
+        { x: 0.92, y: 0.19, z: -0.15, rotZ: -0.68, lenScale: 0.66, mat: furMat },
+        { x: 0.76, y: 0.10, z: -0.14, rotZ: -0.84, lenScale: 0.52, mat: furShadeMat },
+      ];
+      primaryFeathers.forEach((pf) => {
+        addOutlinedMesh(
+          wingBody,
+          makeBladeGeo(s, pf.lenScale),
+          pf.mat,
+          [s * pf.x, pf.y, pf.z],
+          [1, 1, 1],
+          [0.06, s * 0.12, s * pf.rotZ],
+          1.032,
+        );
+      });
+
+      wingPivot.add(wingBody);
+      root.add(wingPivot);
+    });
+
+    // -----------------------------------------------------------------------
+    // 5. POWERFUL DIGITIGRADE HIND LEGS, ICONIC HIP FEATHER FANS & 3-TOED CLAWS
+    // -----------------------------------------------------------------------
+    [-1, 1].forEach((s) => {
+      // Muscular rounded upper thigh
+      addOutlinedMesh(root, new THREE.SphereGeometry(0.24, 18, 16), furMat, [s * 0.27, 0.68, -0.02], [0.88, 1.15, 1.14], [0.16, 0, -s * 0.08], 1.03);
+
+      // ICONIC HIP WING-FEATHER FAN (4 sharp long white feathers radiating up & back from each hip!)
+      const hipFeathers = [
+        { len: 0.58, rx: -0.62, ry: s * 0.16, rz: -s * 0.28, y: 0.80, z: -0.08, mat: furMat },
+        { len: 0.66, rx: -0.96, ry: s * 0.20, rz: -s * 0.34, y: 0.77, z: -0.12, mat: furMat },
+        { len: 0.58, rx: -1.26, ry: s * 0.22, rz: -s * 0.38, y: 0.72, z: -0.14, mat: furShadeMat },
+        { len: 0.44, rx: -1.52, ry: s * 0.22, rz: -s * 0.40, y: 0.67, z: -0.15, mat: furMat },
+      ];
+      hipFeathers.forEach((hf) => {
+        addFeatherBlade(root, hf.mat, [s * 0.34, hf.y, hf.z], 0.072, hf.len, [hf.rx, hf.ry, hf.rz], [0.55, 1.0, 1.05], 1.032);
+      });
+
+      // Digitigrade upper shin → angled hock → sleek lower ankle
+      const legCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(s * 0.27, 0.64, 0.02),
+        new THREE.Vector3(s * 0.28, 0.46, 0.09),
+        new THREE.Vector3(s * 0.28, 0.31, -0.06),
+        new THREE.Vector3(s * 0.27, 0.10, 0.05),
+      ]);
+      addOutlinedMesh(root, new THREE.TubeGeometry(legCurve, 14, 0.095, 12, false), furMat, [0, 0, 0], [1, 1, 1], [0, 0, 0], 1.032);
+
+      // Broad sculpted foot pad grounded flush at y = 0
+      addOutlinedMesh(root, new THREE.SphereGeometry(0.145, 16, 12), furMat, [s * 0.27, 0.072, 0.09], [1.04, 0.5, 1.38], [0, s * 0.14, 0], 1.032);
+
+      // 3 LARGE FORWARD METALLIC SILVER FOOT CLAWS (wide central claw + 2 flanking claws!)
+      const footClaws = [
+        { dx: 0.0, dz: 0.23, ry: 0, rad: 0.054, len: 0.25 },
+        { dx: -0.088, dz: 0.20, ry: -0.26, rad: 0.044, len: 0.21 },
+        { dx: 0.088, dz: 0.20, ry: 0.26, rad: 0.044, len: 0.21 },
+      ];
+      footClaws.forEach((fc) => {
+        const fcGeo = new THREE.ConeGeometry(fc.rad, fc.len, 8);
+        fcGeo.rotateX(Math.PI / 2);
+        fcGeo.translate(0, 0, fc.len * 0.46);
+        addOutlinedMesh(
+          root,
+          fcGeo,
+          clawMat,
+          [s * 0.27 + fc.dx, 0.048, fc.dz],
+          [1.0, 0.56, 1.0],
+          [0.08, fc.ry + s * 0.1, 0],
+          1.045,
+        );
+      });
+
+      // Sharp rear heel spur / dewclaw pointing backward!
+      const heelGeo = new THREE.ConeGeometry(0.036, 0.17, 8);
+      heelGeo.rotateX(-Math.PI / 2);
+      heelGeo.translate(0, 0, -0.08);
+      addOutlinedMesh(root, heelGeo, clawMat, [s * 0.27, 0.055, -0.06], [1, 0.65, 1], [-0.14, s * 0.12, 0], 1.045);
+    });
+
+    // -----------------------------------------------------------------------
+    // 6. ICONIC JET-ENGINE TURBINE TAIL, DUAL METALLIC RINGS & RISING FLAME PLUME
+    // -----------------------------------------------------------------------
+    const tailGroup = new THREE.Group();
+    tailGroup.position.set(0, 0.64, -0.18);
+    tailGroup.rotation.x = 0.06;
+
+    // Smooth white tail root connecting pelvis to turbine
+    const rootGeo = new THREE.CylinderGeometry(0.24, 0.18, 0.34, 18);
+    rootGeo.rotateX(Math.PI / 2);
+    addOutlinedMesh(tailGroup, rootGeo, furMat, [0, 0, -0.16], [1, 0.96, 1], [0, 0, 0], 1.03);
+
+    // Massive ribbed cylindrical-conical jet-engine turbine core
+    const turbineGeo = new THREE.CylinderGeometry(0.23, 0.275, 0.68, 24);
+    turbineGeo.rotateX(Math.PI / 2);
+    addOutlinedMesh(tailGroup, turbineGeo, furShadeMat, [0, 0.01, -0.58], [1, 0.98, 1], [0, 0, 0], 1.028);
+
+    // 8 longitudinal mechanical turbine vent ribs around the jet engine barrel
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2;
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.052, 0.62), seamMat);
+      rib.position.set(Math.cos(ang) * 0.245, 0.01 + Math.sin(ang) * 0.245, -0.58);
+      rib.rotation.z = ang;
+      tailGroup.add(rib);
+    }
+
+    // TWO MASSIVE THICK METALLIC TURBINE RINGS wrapped tightly around the tail engine!
+    [
+      { z: -0.44, rTop: 0.296, rBot: 0.304, h: 0.115 },
+      { z: -0.71, rTop: 0.276, rBot: 0.286, h: 0.112 },
+    ].forEach((tr) => {
+      const rg = new THREE.Group();
+      rg.position.set(0, 0.01, tr.z);
+      rg.rotation.x = Math.PI / 2;
+      addOutlinedMesh(rg, new THREE.CylinderGeometry(tr.rTop, tr.rBot, tr.h, 28), ringMat, [0, 0, 0], [1, 1, 1], [0, 0, 0], 1.032);
+      const rEdge1 = new THREE.Mesh(new THREE.TorusGeometry(tr.rTop * 0.99, 0.015, 8, 28), ringMat);
+      rEdge1.rotation.x = Math.PI / 2;
+      rEdge1.position.y = tr.h * 0.45;
+      rg.add(rEdge1);
+      const rEdge2 = new THREE.Mesh(new THREE.TorusGeometry(tr.rBot * 0.99, 0.015, 8, 28), ringMat);
+      rEdge2.rotation.x = Math.PI / 2;
+      rEdge2.position.y = -tr.h * 0.45;
+      rg.add(rEdge2);
+      tailGroup.add(rg);
+    });
+
+    // Rear jet nozzle exhaust feather-stabilizer fins flaring straight backward!
+    [-1, 1].forEach((s) => {
+      // Wide lateral white stabilizer feather fins (just like the sharp white side blades on the tail in the artwork!)
+      addFeatherBlade(tailGroup, furMat, [s * 0.21, 0.02, -0.76], 0.105, 0.56, [-Math.PI / 2 + 0.05, s * 0.16, 0], [0.46, 1.0, 1.08], 1.032);
+      // Lower rear angled stabilizer plumes under the turbine rings
+      addFeatherBlade(tailGroup, furShadeMat, [s * 0.11, -0.22, -0.62], 0.068, 0.44, [-Math.PI / 2 - 0.22, s * 0.14, 0], [0.55, 1.0, 0.9], 1.032);
+    });
+    // Bottom central stabilizer spike
+    addFeatherBlade(tailGroup, furMat, [0, -0.23, -0.72], 0.082, 0.46, [-Math.PI / 2 - 0.18, 0, 0], [0.75, 1.0, 0.52], 1.032);
+
+    // Subtle recessed dark turbine exhaust + warm pulsing reactor ember core deep inside nozzle
+    const nozzleRecess = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.14, 0.12, 18), seamMat);
+    nozzleRecess.rotation.x = Math.PI / 2;
+    nozzleRecess.position.set(0, 0.01, -0.90);
+    tailGroup.add(nozzleRecess);
+
+    const turboCore = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 12), turboCoreMat);
+    turboCore.position.set(0, 0.01, -0.92);
+    turboCore.scale.set(0.95, 0.95, 0.6);
+    turboCore.name = 'animated_flame';
+    tailGroup.add(turboCore);
+
+    // ICONIC BILLOWING UPWARD-CURLING WHITE FLAME-CLOUD TAIL PLUME!
+    addTaperedPlume(
+      tailGroup,
+      furMat,
+      [
+        new THREE.Vector3(0, 0.02, -0.90),
+        new THREE.Vector3(0, 0.12, -1.18),
+        new THREE.Vector3(0, 0.36, -1.32),
+        new THREE.Vector3(0, 0.66, -1.24),
+        new THREE.Vector3(0, 0.96, -1.34),
+      ],
+      0.165,
+      0.024,
+      20,
+    );
+    // Sharp twin-forked wavy flame-plume tips crowning the rising tail!
+    addFeatherBlade(tailGroup, furMat, [0, 0.88, -1.32], 0.068, 0.32, [-0.28, 0, 0.06], [0.72, 1.0, 0.85], 1.035);
+    addFeatherBlade(tailGroup, furShadeMat, [0, 0.78, -1.28], 0.055, 0.24, [-0.55, 0, -0.14], [0.68, 1.0, 0.8], 1.035);
+
+    root.add(tailGroup);
+
+    // Frame majestically at grounded y = 0 inside ThreePokemonStage & 3D World Map
+    root.scale.setScalar(0.95);
+    return root;
+  }
+
+  // =========================================================================
+  // UPGRADED CEL-SHADED ANIME ARCHETYPE BUILDERS (ALL REMAINING SPECIES)
   // =========================================================================
   const arch = species.archetype;
 
@@ -2642,10 +4050,10 @@ export function buildPokeBallMesh(ballType: BallType): THREE.Group {
   return group;
 }
 
-export function buildRaidEggMesh(tier: 1 | 3 | 5 | 6): THREE.Group {
+export function buildRaidEggMesh(tier: 1 | 3 | 4 | 5 | 6): THREE.Group {
   const group = new THREE.Group();
-  const baseHex = tier === 6 ? '#581c87' : tier === 5 ? '#0f172a' : tier === 3 ? '#d97706' : '#f472b6';
-  const spotHex = tier === 6 ? '#c084fc' : tier === 5 ? '#38bdf8' : tier === 3 ? '#fef08a' : '#fbcfe8';
+  const baseHex = tier === 6 ? '#581c87' : tier === 5 ? '#0f172a' : tier === 4 ? '#4c1d95' : tier === 3 ? '#d97706' : '#f472b6';
+  const spotHex = tier === 6 ? '#c084fc' : tier === 5 ? '#38bdf8' : tier === 4 ? '#fbbf24' : tier === 3 ? '#fef08a' : '#fbcfe8';
 
   const eggGeo = new THREE.SphereGeometry(0.65, 24, 20);
   const eggMat = new THREE.MeshPhysicalMaterial({

@@ -3,7 +3,10 @@ import type {
   LivePvPRoomState,
   LiveRaidParticipant,
   LiveRaidRoomState,
+  LiveTradeRoomState,
   PvPPlayerState,
+  TeamId,
+  TradeOfferPokemon,
 } from '../types/game';
 import { isStaticHost } from '../utils/staticHost';
 
@@ -14,6 +17,14 @@ export interface RaidBossAttackEvent {
   timestamp: number;
 }
 
+export interface TradeJoinPayload {
+  uid: string;
+  trainerName: string;
+  team: TeamId;
+  stardust: number;
+  friendshipLevel: number;
+}
+
 export function useMultiplayer() {
   const wsRef = useRef<WebSocket | null>(null);
   const [connected, setConnected] = useState(false);
@@ -21,6 +32,8 @@ export function useMultiplayer() {
   const [lastBossAttack, setLastBossAttack] = useState<RaidBossAttackEvent | null>(null);
   const [pvpRoom, setPvpRoom] = useState<LivePvPRoomState | null>(null);
   const [pvpError, setPvpError] = useState<string | null>(null);
+  const [tradeRoom, setTradeRoom] = useState<LiveTradeRoomState | null>(null);
+  const [tradeError, setTradeError] = useState<string | null>(null);
 
   useEffect(() => {
     let closed = false;
@@ -59,6 +72,11 @@ export function useMultiplayer() {
             setPvpRoom(msg.room);
           } else if (msg.type === 'pvp:error') {
             setPvpError(msg.message);
+          } else if (msg.type === 'trade:state') {
+            setTradeError(null);
+            setTradeRoom(msg.room);
+          } else if (msg.type === 'trade:error') {
+            setTradeError(msg.message);
           }
         } catch {
           // ignore malformed messages
@@ -87,7 +105,7 @@ export function useMultiplayer() {
       gymName: string;
       bossSpeciesId: number;
       bossCp: number;
-      tier: 1 | 3 | 5 | 6;
+      tier: 1 | 3 | 4 | 5 | 6;
       isExMewtwo: boolean;
       bossMaxHp: number;
       participant: LiveRaidParticipant;
@@ -170,12 +188,61 @@ export function useMultiplayer() {
     setPvpError(null);
   }, [send]);
 
+  // --- LIVE MULTIPLAYER FRIEND TRADE ROOMS ---
+  const createTradeRoom = useCallback(
+    (participant: TradeJoinPayload, roomCode?: string) => {
+      setTradeError(null);
+      send({ type: 'trade:create', participant, roomCode });
+    },
+    [send],
+  );
+
+  const joinTradeRoom = useCallback(
+    (participant: TradeJoinPayload, roomCode: string) => {
+      setTradeError(null);
+      send({ type: 'trade:join', participant, roomCode });
+    },
+    [send],
+  );
+
+  const setTradeOffer = useCallback(
+    (roomCode: string, uid: string, offer: TradeOfferPokemon | null, stardust: number) => {
+      setTradeError(null);
+      send({ type: 'trade:offer', roomCode, uid, offer, stardust });
+    },
+    [send],
+  );
+
+  const toggleTradeConfirm = useCallback(
+    (roomCode: string, uid: string, confirmed: boolean) => {
+      setTradeError(null);
+      send({ type: 'trade:confirm', roomCode, uid, confirmed });
+    },
+    [send],
+  );
+
+  const resetTradeRoom = useCallback(
+    (roomCode: string, uid: string, stardust: number) => {
+      setTradeError(null);
+      send({ type: 'trade:reset', roomCode, uid, stardust });
+    },
+    [send],
+  );
+
+  const leaveTradeRoom = useCallback(() => {
+    send({ type: 'trade:leave' });
+    setTradeRoom(null);
+    setTradeError(null);
+  }, [send]);
+
   return {
     connected,
     raidRoom,
     lastBossAttack,
     pvpRoom,
     pvpError,
+    tradeRoom,
+    tradeError,
     joinRaid,
     startRaid,
     sendRaidAttack,
@@ -186,5 +253,11 @@ export function useMultiplayer() {
     sendPvPShield,
     sendPvPSwitch,
     leavePvPRoom,
+    createTradeRoom,
+    joinTradeRoom,
+    setTradeOffer,
+    toggleTradeConfirm,
+    resetTradeRoom,
+    leaveTradeRoom,
   };
 }

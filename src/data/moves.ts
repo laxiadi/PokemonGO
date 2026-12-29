@@ -64,6 +64,29 @@ export const MOVES: Record<string, MoveData> = {
   dark_pulse: { id: 'dark_pulse', name: 'Dark Pulse', type: 'Dark', category: 'charged', power: 90, energyDelta: -50, cooldownMs: 1450, vfxStyle: 'shadow' },
   iron_head: { id: 'iron_head', name: 'Iron Head', type: 'Steel', category: 'charged', power: 70, energyDelta: -45, cooldownMs: 1300, vfxStyle: 'burst' },
   flash_cannon: { id: 'flash_cannon', name: 'Flash Cannon', type: 'Steel', category: 'charged', power: 110, energyDelta: -65, cooldownMs: 1650, vfxStyle: 'beam' },
+  // Generation 3 Hoenn Signature Moves
+  leaf_blade: { id: 'leaf_blade', name: 'Leaf Blade', type: 'Grass', category: 'charged', power: 70, energyDelta: -35, cooldownMs: 1150, vfxStyle: 'leaf' },
+  blaze_kick: { id: 'blaze_kick', name: 'Blaze Kick', type: 'Fire', category: 'charged', power: 65, energyDelta: -35, cooldownMs: 1150, vfxStyle: 'flame' },
+  meteor_mash: { id: 'meteor_mash', name: 'Meteor Mash', type: 'Steel', category: 'charged', power: 105, energyDelta: -50, cooldownMs: 1450, vfxStyle: 'burst' },
+  origin_pulse: { id: 'origin_pulse', name: 'Origin Pulse', type: 'Water', category: 'charged', power: 135, energyDelta: -60, cooldownMs: 1650, vfxStyle: 'wave' },
+  precipice_blades: { id: 'precipice_blades', name: 'Precipice Blades', type: 'Ground', category: 'charged', power: 135, energyDelta: -60, cooldownMs: 1650, vfxStyle: 'rock' },
+  dragon_ascent: { id: 'dragon_ascent', name: 'Dragon Ascent', type: 'Flying', category: 'charged', power: 150, energyDelta: -55, cooldownMs: 1550, vfxStyle: 'beam' },
+  doom_desire: { id: 'doom_desire', name: 'Doom Desire', type: 'Steel', category: 'charged', power: 80, energyDelta: -40, cooldownMs: 1250, vfxStyle: 'beam' },
+  psycho_boost: { id: 'psycho_boost', name: 'Psycho Boost', type: 'Psychic', category: 'charged', power: 85, energyDelta: -35, cooldownMs: 1200, vfxStyle: 'psychic' },
+  // Generation 4 Sinnoh Signature Moves
+  aura_sphere: { id: 'aura_sphere', name: 'Aura Sphere', type: 'Fighting', category: 'charged', power: 100, energyDelta: -50, cooldownMs: 1400, vfxStyle: 'beam' },
+  roar_of_time: { id: 'roar_of_time', name: 'Roar of Time', type: 'Dragon', category: 'charged', power: 160, energyDelta: -65, cooldownMs: 1750, vfxStyle: 'beam' },
+  spacial_rend: { id: 'spacial_rend', name: 'Spacial Rend', type: 'Dragon', category: 'charged', power: 155, energyDelta: -60, cooldownMs: 1650, vfxStyle: 'beam' },
+  shadow_force: { id: 'shadow_force', name: 'Shadow Force', type: 'Ghost', category: 'charged', power: 145, energyDelta: -55, cooldownMs: 1600, vfxStyle: 'shadow' },
+  dark_void: { id: 'dark_void', name: 'Dark Void', type: 'Dark', category: 'charged', power: 125, energyDelta: -50, cooldownMs: 1500, vfxStyle: 'shadow' },
+  judgment: { id: 'judgment', name: 'Judgment', type: 'Normal', category: 'charged', power: 140, energyDelta: -60, cooldownMs: 1650, vfxStyle: 'beam' },
+  // Generation 5 Unova Signature Moves
+  v_create: { id: 'v_create', name: 'V-create', type: 'Fire', category: 'charged', power: 110, energyDelta: -40, cooldownMs: 1300, vfxStyle: 'flame' },
+  sacred_sword: { id: 'sacred_sword', name: 'Sacred Sword', type: 'Fighting', category: 'charged', power: 75, energyDelta: -35, cooldownMs: 1150, vfxStyle: 'slash' },
+  fusion_flare: { id: 'fusion_flare', name: 'Fusion Flare', type: 'Fire', category: 'charged', power: 145, energyDelta: -55, cooldownMs: 1600, vfxStyle: 'flame' },
+  fusion_bolt: { id: 'fusion_bolt', name: 'Fusion Bolt', type: 'Electric', category: 'charged', power: 145, energyDelta: -55, cooldownMs: 1600, vfxStyle: 'bolt' },
+  glaciate: { id: 'glaciate', name: 'Glaciate', type: 'Ice', category: 'charged', power: 115, energyDelta: -50, cooldownMs: 1450, vfxStyle: 'ice' },
+  techno_blast: { id: 'techno_blast', name: 'Techno Blast', type: 'Steel', category: 'charged', power: 125, energyDelta: -55, cooldownMs: 1500, vfxStyle: 'beam' },
 };
 
 export function getMove(id: string): MoveData {

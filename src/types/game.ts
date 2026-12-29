@@ -56,7 +56,7 @@ export interface EvolutionTarget {
 }
 
 export interface PokemonSpecies {
-  id: number; // 1..251 (Gen 1 Kanto + Gen 2 Johto)
+  id: number; // 1..649 (Gen 1-5) + 722..809 (Gen 7 Alola) + 1500 (Armored Mewtwo)
   name: string;
   types: [PokemonType] | [PokemonType, PokemonType];
   baseAtk: number;
@@ -155,7 +155,7 @@ export interface RaidEncounterData {
   gymId: string;
   gymName: string;
   bossSpeciesId: number;
-  tier: 1 | 3 | 5 | 6; // 6 = Mewtwo EX Raid
+  tier: 1 | 3 | 4 | 5 | 6; // 4 = Alola Special/Mimikyu Raid, 6 = Mewtwo EX Raid
   isExMewtwo: boolean;
   eggHatchesAt: number; // timestamp ms (if > now, still an egg!)
   endsAt: number;
@@ -189,7 +189,7 @@ export interface DailyQuest {
   titleHe: string;
   titleEn: string;
   type: 'catch' | 'spin' | 'battle' | 'raid' | 'evolve';
-  category?: 'daily' | 'shiny_mew' | 'shiny_celebi' | 'hundo_mimikyu';
+  category?: 'daily' | 'shiny_mew' | 'shiny_celebi' | 'hundo_mimikyu' | 'shiny_rayquaza' | 'shiny_giratina' | 'shiny_reshiram';
   progress: number;
   target: number;
   rewardXp: number;
@@ -266,7 +266,7 @@ export interface LiveRaidRoomState {
   gymName: string;
   bossSpeciesId: number;
   bossCp: number;
-  tier: 1 | 3 | 5 | 6;
+  tier: 1 | 3 | 4 | 5 | 6;
   isExMewtwo: boolean;
   status: 'lobby' | 'battling' | 'victory' | 'defeat';
   bossHp: number;
@@ -304,6 +304,58 @@ export interface LivePvPRoomState {
   winnerUid: string | null;
   players: PvPPlayerState[];
   lastEvent: string;
+}
+
+export interface TradeOfferPokemon {
+  id: string;
+  speciesId: number;
+  nickname?: string;
+  cp: number;
+  hp: number;
+  maxHp: number;
+  level: number;
+  ivAtk: number;
+  ivDef: number;
+  ivSta: number;
+  fastMoveId: string;
+  chargedMoveId: string;
+  isShiny: boolean;
+  caughtBiome: BiomeType;
+  caughtAt: number;
+}
+
+export interface TradeParticipantState {
+  uid: string;
+  trainerName: string;
+  team: TeamId;
+  stardust: number;
+  friendshipLevel: number;
+  offer: TradeOfferPokemon | null;
+  confirmed: boolean;
+}
+
+export interface TradeCompletedResult {
+  tradeId: string;
+  completedAt: number;
+  stardustCost: number;
+  bonusCandy: number;
+  isLucky: boolean;
+  isSpecialTrade: boolean;
+  receivedByUid: Record<string, TradeOfferPokemon>;
+  sentIdByUid: Record<string, string>;
+  sentSpeciesByUid: Record<string, number>;
+}
+
+export interface LiveTradeRoomState {
+  roomCode: string;
+  status: 'waiting' | 'negotiating' | 'completed';
+  participants: TradeParticipantState[];
+  stardustCost: number;
+  isSpecialTrade: boolean;
+  luckyChancePct: number;
+  ivFloor: number;
+  lastEvent: string;
+  result: TradeCompletedResult | null;
 }
 
 export type AppLanguage = 'he' | 'en';

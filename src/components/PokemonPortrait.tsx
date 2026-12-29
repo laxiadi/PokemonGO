@@ -148,6 +148,158 @@ export const PokemonPortrait: React.FC<PokemonPortraitProps> = ({
               </>
             )}
           </g>
+        ) : sp.id === 244 ? (
+          // Entei (#244): billowing volcanic smoke cape, shaggy brown mane, crimson star cheek plates, white mustache & golden 3-pointed crest!
+          <g>
+            {/* Billowing volcanic smoke cloud behind shoulders */}
+            <path
+              d="M18 62 Q10 46 24 38 Q28 22 46 24 Q62 16 74 28 Q90 36 84 56 Q80 68 68 68 L30 68 Z"
+              fill={silhouette ? '#0f172a' : s}
+              stroke="#0f172a"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+            {/* Shaggy dark-brown mane */}
+            <path
+              d="M24 54 L18 76 L34 72 L42 84 L50 76 L58 84 L66 72 L82 76 L76 54 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#451a03' : '#7c2d12'}
+              stroke="#0f172a"
+              strokeWidth="2.2"
+              strokeLinejoin="round"
+            />
+            {/* Crimson/Cyan star cheek mask plates */}
+            <path
+              d="M34 44 L14 38 L24 52 L16 62 L36 58 Z"
+              fill={silhouette ? '#0f172a' : a}
+              stroke="#0f172a"
+              strokeWidth="2.1"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M66 44 L86 38 L76 52 L84 62 L64 58 Z"
+              fill={silhouette ? '#0f172a' : a}
+              stroke="#0f172a"
+              strokeWidth="2.1"
+              strokeLinejoin="round"
+            />
+            {/* Leonine head */}
+            <ellipse cx="50" cy="48" rx="19" ry="17" fill={p} stroke="#0f172a" strokeWidth="2.2" />
+            {/* Three-pronged golden forehead crown crest */}
+            <path
+              d="M39 36 L34 20 L45 31 L50 14 L55 31 L66 20 L61 36 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#38bdf8' : '#facc15'}
+              stroke="#0f172a"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            {/* Iconic white mustache muzzle */}
+            <path
+              d="M31 55 Q42 49 50 53 Q58 49 69 55 Q64 65 50 63 Q36 65 31 55 Z"
+              fill={silhouette ? '#1e293b' : '#f8fafc'}
+              stroke="#0f172a"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            {!silhouette && (
+              <>
+                {/* Fierce red eyes */}
+                <polygon points="37,43 46,46 44,49 38,48" fill="#dc2626" stroke="#0f172a" strokeWidth="1" />
+                <polygon points="63,43 54,46 56,49 62,48" fill="#dc2626" stroke="#0f172a" strokeWidth="1" />
+                <circle cx="42" cy="46.2" r="1.4" fill="#ffffff" />
+                <circle cx="58" cy="46.2" r="1.4" fill="#ffffff" />
+                {/* Nose bridge */}
+                <polygon points="48,51 52,51 50,55" fill="#1e293b" />
+              </>
+            )}
+          </g>
+        ) : sp.id === 115 ? (
+          // Kangaskhan: dark slate skull cap, cream ears, fierce red eyes, notched shoulder epaulets & smiling lavender baby in pouch!
+          <g>
+            {/* Heavy jagged tail behind */}
+            <path
+              d="M28 74 Q10 72 8 54 L16 58 L19 52 L25 60 L34 64 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#b5a89e' : '#ba8766'}
+              stroke="#0f172a"
+              strokeWidth="2.1"
+              strokeLinejoin="round"
+            />
+            {/* Main muscular brown body & shoulders */}
+            <ellipse
+              cx="52"
+              cy="64"
+              rx="28"
+              ry="24"
+              fill={silhouette ? '#0f172a' : isShiny ? '#b5a89e' : '#ba8766'}
+              stroke="#0f172a"
+              strokeWidth="2.3"
+            />
+            {/* Notched shoulder epaulets */}
+            <path
+              d="M24 50 L36 44 L40 54 L34 56 L32 52 L27 56 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#9e9288' : '#a87658'}
+              stroke="#0f172a"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M78 50 L66 44 L62 54 L68 56 L70 52 L75 56 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#9e9288' : '#a87658'}
+              stroke="#0f172a"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Cream belly & front kangaroo pouch */}
+            {!silhouette && (
+              <>
+                <ellipse cx="53" cy="65" rx="17" ry="19" fill={isShiny ? '#c5d1a5' : '#ece3a7'} stroke="#0f172a" strokeWidth="1.8" />
+                {/* Cute lavender baby peeking out of pouch */}
+                <circle cx="56" cy="59" r="7.5" fill={isShiny ? '#a7b6d4' : '#8d80b4'} stroke="#0f172a" strokeWidth="1.5" />
+                <path d="M50 54 Q56 49 62 54" fill={isShiny ? '#6b6e58' : '#5e4936'} stroke="#0f172a" strokeWidth="1.2" />
+                <polygon points="49,56 46,51 52,53" fill="#f4eed0" stroke="#0f172a" strokeWidth="1.1" />
+                <circle cx="55.5" cy="58" r="2.2" fill="#09090b" />
+                <circle cx="54.8" cy="57.2" r="0.8" fill="#ffffff" />
+                <path d="M58 61 Q60 64 62 61" fill="#b94860" stroke="#0f172a" strokeWidth="0.9" />
+                {/* Baby waving arm */}
+                <path d="M62 62 L67 57" stroke={isShiny ? '#a7b6d4' : '#8d80b4'} strokeWidth="4" strokeLinecap="round" />
+                {/* Front curved pouch pocket lip */}
+                <path
+                  d="M36 65 Q53 72 70 65 Q68 83 53 84 Q38 83 36 65 Z"
+                  fill={isShiny ? '#b5c294' : '#e0d592'}
+                  stroke="#0f172a"
+                  strokeWidth="1.9"
+                />
+              </>
+            )}
+            {/* Cream pointed ears */}
+            <path d="M35 28 L22 14 L42 20 Z" fill={silhouette ? '#0f172a' : isShiny ? '#c5d1a5' : '#ece3a7'} stroke="#0f172a" strokeWidth="2.1" strokeLinejoin="round" />
+            <path d="M67 28 L78 16 L60 20 Z" fill={silhouette ? '#0f172a' : isShiny ? '#c5d1a5' : '#ece3a7'} stroke="#0f172a" strokeWidth="2.1" strokeLinejoin="round" />
+            {/* Head + dark charcoal-slate armored skull helmet */}
+            <ellipse
+              cx="52"
+              cy="32"
+              rx="20"
+              ry="16"
+              fill={silhouette ? '#0f172a' : isShiny ? '#b5a89e' : '#ba8766'}
+              stroke="#0f172a"
+              strokeWidth="2.3"
+            />
+            <path
+              d="M33 26 Q42 12 58 14 Q71 17 72 30 Q58 32 45 28 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#55635d' : '#4a504e'}
+              stroke="#0f172a"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            {/* Fierce crimson eye & peeking white fang */}
+            {!silhouette && (
+              <>
+                <polygon points="44,30 57,33 55,37 44,36" fill="#ffffff" stroke="#0f172a" strokeWidth="1.3" />
+                <circle cx="51" cy="34" r="2.6" fill="#dc2626" />
+                <circle cx="51.2" cy="34" r="1.2" fill="#09090b" />
+                <polygon points="41,39 45,39 43,45" fill="#f2f0db" stroke="#0f172a" strokeWidth="1.1" />
+              </>
+            )}
+          </g>
         ) : sp.id === 778 ? (
           // Mimikyu: crooked cloth Pikachu disguise, floppy black-tipped ears, crayon face & glowing torso eyes
           <g>
@@ -355,6 +507,216 @@ export const PokemonPortrait: React.FC<PokemonPortraitProps> = ({
             <ellipse cx="50" cy="56" rx="28" ry="28" fill={p} stroke="#0f172a" strokeWidth="2.5" />
             <ellipse cx="50" cy="66" rx="14" ry="12" fill={s} />
           </g>
+        ) : sp.id === 384 ? (
+          // #384 Rayquaza — coiled sky-serpent dragon with glowing gold rings, horns & crimson jaw trim!
+          <g>
+            <circle cx="50" cy="52" r="37" fill="none" stroke={isShiny ? '#facc15' : '#4ade80'} strokeWidth="2.2" strokeDasharray="5 4" opacity={silhouette ? 0.2 : 0.85} />
+            <path d="M18 76 Q14 54 46 58 Q84 62 76 34 Q68 18 46 28" fill="none" stroke={p} strokeWidth="15" strokeLinecap="round" />
+            <path d="M18 76 Q14 54 46 58 Q84 62 76 34 Q68 18 46 28" fill="none" stroke="#0f172a" strokeWidth="18" strokeLinecap="round" opacity="0.25" />
+            {!silhouette && (
+              <>
+                <circle cx="24" cy="64" r="4.5" fill="none" stroke={s} strokeWidth="2.4" />
+                <circle cx="56" cy="58" r="4.5" fill="none" stroke={s} strokeWidth="2.4" />
+                <circle cx="74" cy="40" r="4.5" fill="none" stroke={s} strokeWidth="2.4" />
+              </>
+            )}
+            {/* Swept Dragon Horns */}
+            <polygon points="36,28 16,12 42,22" fill={p} stroke="#0f172a" strokeWidth="2" />
+            <polygon points="62,28 84,12 56,22" fill={p} stroke="#0f172a" strokeWidth="2" />
+            {/* Angular Dragon Head */}
+            <path d="M32 24 L68 24 L72 44 L50 52 L28 44 Z" fill={p} stroke="#0f172a" strokeWidth="2.4" />
+            {!silhouette && (
+              <>
+                <path d="M32 42 L50 48 L68 42" fill="none" stroke={a} strokeWidth="3.2" strokeLinecap="round" />
+                <polygon points="37,32 45,35 39,38" fill={s} />
+                <polygon points="63,32 55,35 61,38" fill={s} />
+              </>
+            )}
+          </g>
+        ) : sp.id === 382 ? (
+          // #382 Kyogre — ocean leviathan with glowing crimson pectoral stripes
+          <g>
+            <path d="M28 54 L4 34 L12 68 L30 62 Z" fill={p} stroke="#0f172a" strokeWidth="2.2" />
+            <path d="M72 54 L96 34 L88 68 L70 62 Z" fill={p} stroke="#0f172a" strokeWidth="2.2" />
+            <ellipse cx="50" cy="54" rx="28" ry="22" fill={p} stroke="#0f172a" strokeWidth="2.5" />
+            <ellipse cx="50" cy="64" rx="20" ry="9" fill={a} />
+            {!silhouette && (
+              <>
+                <path d="M12 48 L26 52 M88 48 L74 52" stroke={s} strokeWidth="3.5" strokeLinecap="round" />
+                <circle cx="38" cy="48" r="3.5" fill="#facc15" />
+                <circle cx="62" cy="48" r="3.5" fill="#facc15" />
+              </>
+            )}
+          </g>
+        ) : sp.id === 383 ? (
+          // #383 Groudon — armored kaiju with black tectonic seams
+          <g>
+            <polygon points="34,26 22,12 44,24" fill={p} stroke="#0f172a" strokeWidth="2" />
+            <polygon points="66,26 78,12 56,24" fill={p} stroke="#0f172a" strokeWidth="2" />
+            <rect x="24" y="26" width="52" height="52" rx="14" fill={p} stroke="#0f172a" strokeWidth="2.5" />
+            {!silhouette && (
+              <>
+                <path d="M26 56 H74 M38 28 V56 M62 28 V56" stroke={s} strokeWidth="3" />
+                <rect x="34" y="38" width="9" height="5" rx="1.5" fill={a} />
+                <rect x="57" y="38" width="9" height="5" rx="1.5" fill={a} />
+              </>
+            )}
+          </g>
+        ) : sp.id === 385 ? (
+          // #385 Jirachi — 3-pointed golden star crown with hanging wish tags
+          <g>
+            <polygon points="50,8 62,38 92,42 64,58 36,58 8,42 38,38" fill={s} stroke="#0f172a" strokeWidth="2.2" />
+            <circle cx="50" cy="54" r="19" fill={p} stroke="#0f172a" strokeWidth="2.2" />
+            {!silhouette && (
+              <>
+                <rect x="46" y="4" width="8" height="12" rx="2" fill={a} />
+                <rect x="6" y="44" width="7" height="13" rx="2" fill={a} />
+                <rect x="87" y="44" width="7" height="13" rx="2" fill={a} />
+              </>
+            )}
+          </g>
+        ) : sp.id === 376 ? (
+          // #376 Metagross — armored saucer & bold metallic X face
+          <g>
+            <ellipse cx="50" cy="54" rx="34" ry="24" fill={p} stroke="#0f172a" strokeWidth="2.6" />
+            {!silhouette && (
+              <>
+                <path d="M30 38 L70 70 M70 38 L30 70" stroke={s} strokeWidth="7.5" strokeLinecap="round" />
+                <rect x="27" y="50" width="9" height="5" rx="1.5" fill={a} />
+                <rect x="64" y="50" width="9" height="5" rx="1.5" fill={a} />
+              </>
+            )}
+          </g>
+        ) : sp.id === 252 || sp.id === 253 || sp.id === 254 ? (
+          // Treecko family — sleek leaf-gecko crest & crimson belly
+          <g>
+            <polygon points="36,30 22,12 46,24" fill={p} stroke="#0f172a" strokeWidth="2" />
+            <polygon points="64,30 78,12 54,24" fill={p} stroke="#0f172a" strokeWidth="2" />
+            <ellipse cx="50" cy="56" rx="26" ry="24" fill={p} stroke="#0f172a" strokeWidth="2.5" />
+            <ellipse cx="50" cy="68" rx="16" ry="11" fill={s} />
+          </g>
+        ) : sp.id === 255 || sp.id === 256 || sp.id === 257 ? (
+          // Torchic family — 3-feather flame crest
+          <g>
+            <polygon points="34,34 26,12 44,28 50,8 56,28 74,12 66,34" fill={s} stroke="#0f172a" strokeWidth="2" />
+            <ellipse cx="50" cy="58" rx="26" ry="24" fill={p} stroke="#0f172a" strokeWidth="2.5" />
+            <polygon points="50,62 44,54 56,54" fill={s} />
+          </g>
+        ) : sp.id === 258 || sp.id === 259 || sp.id === 260 ? (
+          // Mudkip family — vertical radar head fin & orange cheek gills
+          <g>
+            <polygon points="44,32 50,8 56,32" fill={p} stroke="#0f172a" strokeWidth="2.2" />
+            <ellipse cx="50" cy="58" rx="26" ry="23" fill={p} stroke="#0f172a" strokeWidth="2.5" />
+            {!silhouette && (
+              <>
+                <circle cx="23" cy="58" r="7" fill={s} stroke="#0f172a" strokeWidth="1.8" />
+                <circle cx="77" cy="58" r="7" fill={s} stroke="#0f172a" strokeWidth="1.8" />
+              </>
+            )}
+          </g>
+        ) : sp.id === 643 ? (
+          // #643 Reshiram — 1-to-1 official artwork silhouette: sweeping white clawed wing, flowing cloud mane, dual metallic neck/tail rings, hip feathers & turbine tail!
+          <g>
+            {/* Flowing wispy cloud-mane trailing behind head & neck */}
+            <path
+              d="M52 24 Q40 24 34 34 Q26 42 18 39 Q24 46 34 45 Q44 44 54 36 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#fef3c7' : '#e2e9f6'}
+              stroke="#0f172a"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Rising billowing flame-cloud tail plume + turbine barrel */}
+            <path
+              d="M28 72 Q12 68 14 55 Q17 48 15 41 Q21 48 22 57 Q26 62 36 66 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#fffbeb' : '#f8fafc'}
+              stroke="#0f172a"
+              strokeWidth="1.9"
+              strokeLinejoin="round"
+            />
+            <ellipse
+              cx="31"
+              cy="71"
+              rx="13"
+              ry="9"
+              fill={silhouette ? '#0f172a' : isShiny ? '#fef3c7' : '#dbe4f5'}
+              stroke="#0f172a"
+              strokeWidth="1.9"
+              transform="rotate(-12 31 71)"
+            />
+            {/* Twin metallic turbine tail rings (silver-lavender normal / gleaming gold shiny) */}
+            {!silhouette && (
+              <>
+                <path d="M25 62 Q22 71 27 80" fill="none" stroke={isShiny ? '#f59e0b' : '#b8c4de'} strokeWidth="4.2" strokeLinecap="round" />
+                <path d="M33 62 Q30 71 35 80" fill="none" stroke={isShiny ? '#fbbf24' : '#cfd7ea'} strokeWidth="4.2" strokeLinecap="round" />
+                <path d="M25 62 Q22 71 27 80" fill="none" stroke="#0f172a" strokeWidth="0.9" />
+                <path d="M33 62 Q30 71 35 80" fill="none" stroke="#0f172a" strokeWidth="0.9" />
+              </>
+            )}
+            {/* Far outstretched clawed right wing */}
+            <path
+              d="M66 44 L86 32 L92 38 L72 52 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#fef3c7' : '#dce4f5'}
+              stroke="#0f172a"
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            {/* Proud snowy chest, neck & powerful hind leg */}
+            <path
+              d="M44 74 Q42 54 56 44 L61 28 L68 29 L67 45 Q77 56 68 72 Q60 80 49 81 L46 88 L56 91 L41 91 L37 86 L43 79 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#fffbeb' : '#f8fafc'}
+              stroke="#0f172a"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            {/* Iconic hip wing-feather fan */}
+            <path
+              d="M46 66 L24 51 L41 61 L26 59 L42 66 L31 66 L47 71 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#fffbeb' : '#f8fafc'}
+              stroke="#0f172a"
+              strokeWidth="1.6"
+              strokeLinejoin="round"
+            />
+            {/* Massive raised angelic wing-arm with fanned primary feathers & 4 wrist claws */}
+            <path
+              d="M57 46 L42 32 L14 25 L6 23 L26 30 L12 31 L30 35 L18 37 L44 39 L53 50 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#fffbeb' : '#f8fafc'}
+              stroke="#0f172a"
+              strokeWidth="1.9"
+              strokeLinejoin="round"
+            />
+            {/* 4 sharp silver wrist claws on upper wing crest */}
+            {!silhouette && (
+              <>
+                <polygon points="44,17 55,16 46,20" fill="#b6c2da" stroke="#0f172a" strokeWidth="1" />
+                <polygon points="46,20 57,21 47,24" fill="#b6c2da" stroke="#0f172a" strokeWidth="1" />
+                <polygon points="47,24 55,26 46,27" fill="#b6c2da" stroke="#0f172a" strokeWidth="1" />
+              </>
+            )}
+            {/* Twin metallic neck rings */}
+            {!silhouette && (
+              <>
+                <line x1="59" y1="35" x2="68" y2="39" stroke={isShiny ? '#f59e0b' : '#b8c4de'} strokeWidth="3.2" strokeLinecap="round" />
+                <line x1="58" y1="40" x2="67" y2="44" stroke={isShiny ? '#fbbf24' : '#cfd7ea'} strokeWidth="3.2" strokeLinecap="round" />
+              </>
+            )}
+            {/* Noble dragon head, swept crown crest, cheek spikes & piercing blue/violet eye */}
+            <path
+              d="M52 24 Q58 14 70 16 L64 11 L74 17 L83 22 Q82 27 75 28 L71 31 L65 29 L61 32 L59 27 Z"
+              fill={silhouette ? '#0f172a' : isShiny ? '#fffbeb' : '#f8fafc'}
+              stroke="#0f172a"
+              strokeWidth="1.9"
+              strokeLinejoin="round"
+            />
+            {!silhouette && (
+              <>
+                {/* Piercing sky-blue eye (amethyst purple on Shiny!) */}
+                <polygon points="69,19 76,20 74,23 68,21.5" fill={isShiny ? '#a855f7' : '#0ea5e9'} stroke="#0f172a" strokeWidth="1.1" />
+                <circle cx="72.5" cy="20.8" r="0.9" fill="#ffffff" />
+                {/* Sharp silver foot claws */}
+                <polygon points="49,88 57,91 49,92" fill="#b6c2da" stroke="#0f172a" strokeWidth="0.9" />
+              </>
+            )}
+          </g>
         ) : sp.archetype === 'avian' || sp.archetype === 'dragon' ? (
           <g>
             <path d="M36 52 L6 28 L18 64 Z" fill={s} stroke="#0f172a" strokeWidth="2.2" />
@@ -389,7 +751,7 @@ export const PokemonPortrait: React.FC<PokemonPortraitProps> = ({
         )}
 
         {/* Expressive eyes (hidden in silhouette mode and custom-visored species) */}
-        {!silhouette && sp.id !== 1500 && sp.id !== 778 && (
+        {!silhouette && sp.id !== 1500 && sp.id !== 778 && sp.id !== 115 && sp.id !== 384 && sp.id !== 383 && sp.id !== 382 && sp.id !== 376 && sp.id !== 643 && (
           <g>
             <circle cx="40" cy="49" r="5" fill="#ffffff" />
             <circle cx="41" cy="49" r="2.8" fill="#0f172a" />

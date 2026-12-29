@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ArrowRight, Info, Search, Sparkles, Volume2, X } from 'lucide-react';
-import { POKEMON_251, getEvolutionChain, getGeneration, getSpecies } from '../data/pokemon151';
+import { POKEMON_737, getEvolutionChain, getGeneration, getSpecies } from '../data/pokemon151';
 import { getMove } from '../data/moves';
 import { TYPE_COLORS } from '../data/typeChart';
 import { BIOME_LABELS } from '../utils/gameMath';
@@ -30,19 +30,19 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
   lang,
 }) => {
   const [search, setSearch] = useState('');
-  const [genFilter, setGenFilter] = useState<'all' | 1 | 2>('all');
+  const [genFilter, setGenFilter] = useState<'all' | 1 | 2 | 3 | 4 | 5 | 7>('all');
   const [typeFilter, setTypeFilter] = useState<PokemonType | 'ALL'>('ALL');
   const [statusFilter, setStatusFilter] = useState<'all' | 'caught' | 'shiny' | 'missing'>('all');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [previewShiny, setPreviewShiny] = useState(false);
 
-  const caughtSet = useMemo(() => new Set(caughtSpeciesIds.filter((id) => id <= 251)), [caughtSpeciesIds]);
-  const seenSet = useMemo(() => new Set(seenSpeciesIds.filter((id) => id <= 251)), [seenSpeciesIds]);
-  const shinySet = useMemo(() => new Set(shinySpeciesIds.filter((id) => id <= 251)), [shinySpeciesIds]);
+  const caughtSet = useMemo(() => new Set(caughtSpeciesIds.filter((id) => id <= 809)), [caughtSpeciesIds]);
+  const seenSet = useMemo(() => new Set(seenSpeciesIds.filter((id) => id <= 809)), [seenSpeciesIds]);
+  const shinySet = useMemo(() => new Set(shinySpeciesIds.filter((id) => id <= 809)), [shinySpeciesIds]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return POKEMON_251.filter((sp) => {
+    return POKEMON_737.filter((sp) => {
       if (genFilter !== 'all' && getGeneration(sp.id) !== genFilter) return false;
       if (typeFilter !== 'ALL' && !sp.types.includes(typeFilter)) return false;
       if (statusFilter === 'caught' && !caughtSet.has(sp.id)) return false;
@@ -65,13 +65,13 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
       <div className="pt-safe px-4 py-3 bg-slate-900 border-b border-white/10 flex items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-bold text-white">
-            {lang === 'he' ? 'פוקידע קאנטו וג׳וטו (251)' : 'Kanto & Johto Pokédex (251)'}
+            {lang === 'he' ? 'פוקידע עולמי (דורות 1–5 + 7 · 737)' : 'Global Pokédex (Gen 1–5 & 7 · 737)'}
           </h2>
           <div className="text-xs font-mono-num flex items-center gap-2 flex-wrap">
             <span className="text-emerald-300">
               {lang === 'he'
-                ? `נתפסו ${caughtSet.size} / 251 · נראו ${seenSet.size}`
-                : `Caught ${caughtSet.size} / 251 · Seen ${seenSet.size}`}
+                ? `נתפסו ${caughtSet.size} / 737 · נראו ${seenSet.size}`
+                : `Caught ${caughtSet.size} / 737 · Seen ${seenSet.size}`}
             </span>
             <span className="text-amber-300 font-bold">
               · ✨ {shinySet.size} {lang === 'he' ? 'שיינים' : 'Shiny'}
@@ -98,7 +98,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               className="h-9 px-3 rounded-xl bg-slate-800 text-xs font-semibold text-white flex items-center gap-1.5"
             >
               <ArrowRight className="w-4 h-4" />
-              <span>{lang === 'he' ? 'חזרה לכל ה-251' : 'Back to 251 List'}</span>
+              <span>{lang === 'he' ? 'חזרה לכל ה-737' : 'Back to 737 List'}</span>
             </button>
             <div className="flex items-center gap-2">
               <button
@@ -187,8 +187,32 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
             <div className="space-y-2">
               <h4 className="text-xs font-semibold text-slate-400">
                 {lang === 'he'
-                  ? `נתוני בסיס (${getGeneration(selectedSpecies.id) === 2 ? 'ג׳וטו · דור 2' : 'קאנטו · דור 1'})`
-                  : `Base Combat Stats (${getGeneration(selectedSpecies.id) === 2 ? 'Johto · Gen 2' : 'Kanto · Gen 1'})`}
+                  ? `נתוני בסיס (${
+                      getGeneration(selectedSpecies.id) === 7
+                        ? 'אלולה · דור 7'
+                        : getGeneration(selectedSpecies.id) === 5
+                          ? 'יונובה · דור 5'
+                          : getGeneration(selectedSpecies.id) === 4
+                            ? 'סינו · דור 4'
+                            : getGeneration(selectedSpecies.id) === 3
+                              ? 'הואן · דור 3'
+                              : getGeneration(selectedSpecies.id) === 2
+                                ? 'ג׳וטו · דור 2'
+                                : 'קאנטו · דור 1'
+                    })`
+                  : `Base Combat Stats (${
+                      getGeneration(selectedSpecies.id) === 7
+                        ? 'Alola · Gen 7'
+                        : getGeneration(selectedSpecies.id) === 5
+                          ? 'Unova · Gen 5'
+                          : getGeneration(selectedSpecies.id) === 4
+                            ? 'Sinnoh · Gen 4'
+                            : getGeneration(selectedSpecies.id) === 3
+                              ? 'Hoenn · Gen 3'
+                              : getGeneration(selectedSpecies.id) === 2
+                                ? 'Johto · Gen 2'
+                                : 'Kanto · Gen 1'
+                    })`}
               </h4>
               {[
                 { label: 'Attack', val: selectedSpecies.baseAtk, max: 300, color: 'bg-orange-400' },
@@ -263,8 +287,8 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
               <Info className="w-4 h-4 shrink-0 mt-0.5 text-sky-400" />
               <span>
                 {lang === 'he'
-                  ? 'המודלים התלת-ממדיים והדיוקנאות בפוקידע הם ייצוגים תלת-ממדיים פרוצדורליים מקוריים שנוצרו בקוד עבור כל 251 הפוקימונים של דור 1 (קאנטו) ודור 2 (ג׳וטו).'
-                  : '3D models and portraits are custom procedural Three.js & SVG visualizations created for all 251 Gen 1 (Kanto) & Gen 2 (Johto) Pokémon.'}
+                  ? 'המודלים התלת-ממדיים והדיוקנאות בפוקידע הם ייצוגים תלת-ממדיים פרוצדורליים מקוריים שנוצרו בקוד עבור כל 737 הפוקימונים של דורות 1–5 (קאנטו, ג׳וטו, הואן, סינו, יונובה) ודור 7 (אלולה).'
+                  : '3D models and portraits are custom procedural Three.js & SVG visualizations created for all 737 Gen 1–5 (Kanto, Johto, Hoenn, Sinnoh, Unova) & Gen 7 (Alola) Pokémon.'}
               </span>
             </div>
           </div>
@@ -273,24 +297,36 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
         <>
           {/* Search & Filters */}
           <div className="p-3 bg-slate-900/80 border-b border-white/10 space-y-2">
-            {/* Generation Tabs (All 251 / Kanto Gen 1 / Johto Gen 2) */}
-            <div className="grid grid-cols-3 gap-1.5">
+            {/* Generation Tabs (All 737 / Gen 1 / Gen 2 / Gen 3 / Gen 4 / Gen 5 / Gen 7) */}
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
               {(
                 [
-                  { id: 'all', he: 'הכל (251)', en: 'All (251)' },
-                  { id: 1, he: 'קאנטו · דור 1 (151)', en: 'Kanto · Gen 1' },
-                  { id: 2, he: 'ג׳וטו · דור 2 (100)', en: 'Johto · Gen 2' },
+                  { id: 'all', he: 'הכל (737)', en: 'All (737)' },
+                  { id: 1, he: 'קאנטו · 1', en: 'Gen 1' },
+                  { id: 2, he: 'ג׳וטו · 2', en: 'Gen 2' },
+                  { id: 3, he: 'הואן · 3', en: 'Hoenn · 3' },
+                  { id: 4, he: 'סינו · 4', en: 'Sinnoh · 4' },
+                  { id: 5, he: 'יונובה · 5', en: 'Unova · 5' },
+                  { id: 7, he: 'אלולה · 7', en: 'Alola · 7' },
                 ] as const
               ).map((g) => (
                 <button
                   key={String(g.id)}
                   type="button"
                   onClick={() => setGenFilter(g.id)}
-                  className={`h-8 rounded-xl text-xs font-bold transition-colors ${
+                  className={`h-8 rounded-xl text-[11px] font-bold transition-colors whitespace-nowrap px-2.5 shrink-0 ${
                     genFilter === g.id
-                      ? g.id === 2
-                        ? 'bg-pink-500 text-white'
-                        : 'bg-sky-500 text-slate-950'
+                      ? g.id === 7
+                        ? 'bg-amber-400 text-slate-950'
+                        : g.id === 5
+                          ? 'bg-orange-400 text-slate-950'
+                          : g.id === 4
+                            ? 'bg-indigo-400 text-slate-950'
+                            : g.id === 3
+                              ? 'bg-emerald-500 text-slate-950'
+                              : g.id === 2
+                                ? 'bg-pink-500 text-white'
+                                : 'bg-sky-500 text-slate-950'
                       : 'bg-slate-950 border border-white/10 text-slate-300'
                   }`}
                 >
@@ -306,7 +342,7 @@ export const PokedexModal: React.FC<PokedexModalProps> = ({
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder={lang === 'he' ? 'חפש פוקימון לפי שם או מספר (1-251)...' : 'Search Pokémon name or #1-251...'}
+                  placeholder={lang === 'he' ? 'חפש פוקימון לפי שם או מספר (1-809)...' : 'Search Pokémon name or #1-809...'}
                   className="w-full h-10 pr-9 pl-3 rounded-xl bg-slate-950 border border-white/10 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-emerald-400"
                 />
               </div>

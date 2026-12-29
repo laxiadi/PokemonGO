@@ -67,7 +67,7 @@
     },
     "OwnedPokemon": {
       "title": "OwnedPokemon",
-      "description": "An individual Gen 1 or Gen 2 Pokémon (1-251), Special Research Mimikyu (#778), or Armored Mewtwo (#1500) caught and owned by a trainer.",
+      "description": "An individual Gen 1–5 Pokémon (1-649), Gen 7 Alola Pokémon (722-809, including Mimikyu #778), or Armored Mewtwo (#1500) caught and owned by a trainer.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -128,7 +128,7 @@
     },
     "GymClaim": {
       "title": "GymClaim",
-      "description": "Cloud-persisted Gym team ownership and defending Gen 1 or Gen 2 Pokémon (1-251).",
+      "description": "Cloud-persisted Gym team ownership and defending Gen 1–5 (1-649) or Gen 7 Alola (722-809) Pokémon.",
       "type": "object",
       "properties": {
         "gymId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -154,7 +154,7 @@
     },
     "/trainers/{trainerId}/pokemon/{pokemonId}": {
       "schema": { "$ref": "#/entities/OwnedPokemon" },
-      "description": "Subcollection of caught Gen 1 & Gen 2 Pokémon (1-251) belonging to a trainer."
+      "description": "Subcollection of caught Gen 1–5 (1-649), Gen 7 Alola (722-809, including Mimikyu #778), and Armored Mewtwo (#1500) belonging to a trainer."
     },
     "/trainers/{trainerId}/friends/{friendUid}": {
       "schema": { "$ref": "#/entities/FriendRecord" },

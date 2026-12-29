@@ -7,6 +7,10 @@ import type {
   RarityTier,
 } from '../types/game';
 import { RAW_GEN2 } from './pokemonGen2';
+import { RAW_GEN3 } from './pokemonGen3';
+import { RAW_GEN4 } from './pokemonGen4';
+import { RAW_GEN5 } from './pokemonGen5';
+import { RAW_GEN7 } from './pokemonGen7';
 
 type RawTuple = [
   id: number,
@@ -85,6 +89,100 @@ const SIGNATURE_MOVES: Record<number, { fast: string; charged: string }> = {
   249: { fast: 'psycho_cut', charged: 'aeroblast' },
   250: { fast: 'fire_spin', charged: 'sacred_fire' },
   251: { fast: 'confusion', charged: 'leaf_storm' },
+  // Generation 3 Hoenn Iconic Signatures
+  254: { fast: 'vine_whip', charged: 'leaf_blade' },
+  257: { fast: 'counter', charged: 'blaze_kick' },
+  260: { fast: 'mud_shot', charged: 'hydro_cannon' },
+  282: { fast: 'charm', charged: 'dazzling_gleam' },
+  286: { fast: 'counter', charged: 'frenzy_plant' },
+  289: { fast: 'quick_attack', charged: 'body_slam' },
+  306: { fast: 'metal_claw', charged: 'rock_slide' },
+  330: { fast: 'mud_shot', charged: 'dragon_claw' },
+  334: { fast: 'dragon_breath', charged: 'sky_attack' },
+  350: { fast: 'waterfall', charged: 'surf' },
+  359: { fast: 'snarl', charged: 'dark_pulse' },
+  373: { fast: 'dragon_breath', charged: 'outrage' },
+  376: { fast: 'bullet_punch', charged: 'meteor_mash' },
+  377: { fast: 'rock_throw', charged: 'rock_slide' },
+  378: { fast: 'frost_breath', charged: 'blizzard' },
+  379: { fast: 'metal_claw', charged: 'flash_cannon' },
+  380: { fast: 'dragon_breath', charged: 'psychic' },
+  381: { fast: 'dragon_breath', charged: 'dragon_claw' },
+  382: { fast: 'waterfall', charged: 'origin_pulse' },
+  383: { fast: 'mud_shot', charged: 'precipice_blades' },
+  384: { fast: 'dragon_breath', charged: 'dragon_ascent' },
+  385: { fast: 'confusion', charged: 'doom_desire' },
+  386: { fast: 'psycho_cut', charged: 'psycho_boost' },
+  // Generation 4 Sinnoh Iconic Signatures
+  389: { fast: 'razor_leaf', charged: 'frenzy_plant' },
+  392: { fast: 'fire_spin', charged: 'blast_burn' },
+  395: { fast: 'waterfall', charged: 'hydro_cannon' },
+  405: { fast: 'volt_switch', charged: 'thunderbolt' },
+  407: { fast: 'razor_leaf', charged: 'leaf_storm' },
+  409: { fast: 'rock_throw', charged: 'rock_slide' },
+  445: { fast: 'mud_shot', charged: 'outrage' },
+  448: { fast: 'counter', charged: 'aura_sphere' },
+  461: { fast: 'snarl', charged: 'ice_beam' },
+  464: { fast: 'mud_shot', charged: 'rock_slide' },
+  466: { fast: 'thunder_shock', charged: 'thunderbolt' },
+  467: { fast: 'fire_spin', charged: 'fire_blast' },
+  468: { fast: 'charm', charged: 'dazzling_gleam' },
+  473: { fast: 'frost_breath', charged: 'blizzard' },
+  475: { fast: 'confusion', charged: 'leaf_blade' },
+  483: { fast: 'dragon_breath', charged: 'roar_of_time' },
+  484: { fast: 'dragon_breath', charged: 'spacial_rend' },
+  485: { fast: 'fire_spin', charged: 'flamethrower' },
+  486: { fast: 'quick_attack', charged: 'hyper_beam' },
+  487: { fast: 'shadow_claw', charged: 'shadow_force' },
+  488: { fast: 'psycho_cut', charged: 'psychic' },
+  491: { fast: 'snarl', charged: 'dark_void' },
+  492: { fast: 'vine_whip', charged: 'leaf_storm' },
+  493: { fast: 'quick_attack', charged: 'judgment' },
+  // Generation 5 Unova Iconic Signatures
+  494: { fast: 'quick_attack', charged: 'v_create' },
+  497: { fast: 'vine_whip', charged: 'frenzy_plant' },
+  500: { fast: 'fire_spin', charged: 'blast_burn' },
+  503: { fast: 'waterfall', charged: 'hydro_cannon' },
+  530: { fast: 'mud_shot', charged: 'earthquake' },
+  534: { fast: 'counter', charged: 'dynamic_punch' },
+  553: { fast: 'mud_shot', charged: 'crunch' },
+  555: { fast: 'fire_spin', charged: 'flamethrower' },
+  571: { fast: 'snarl', charged: 'dark_pulse' },
+  609: { fast: 'fire_spin', charged: 'shadow_ball' },
+  612: { fast: 'dragon_breath', charged: 'dragon_claw' },
+  635: { fast: 'bite', charged: 'dark_pulse' },
+  637: { fast: 'fire_spin', charged: 'flamethrower' },
+  638: { fast: 'metal_claw', charged: 'sacred_sword' },
+  639: { fast: 'rock_throw', charged: 'sacred_sword' },
+  640: { fast: 'vine_whip', charged: 'sacred_sword' },
+  641: { fast: 'wing_attack', charged: 'sky_attack' },
+  642: { fast: 'volt_switch', charged: 'thunderbolt' },
+  643: { fast: 'fire_spin', charged: 'fusion_flare' },
+  644: { fast: 'dragon_breath', charged: 'fusion_bolt' },
+  645: { fast: 'mud_shot', charged: 'earthquake' },
+  646: { fast: 'dragon_breath', charged: 'glaciate' },
+  647: { fast: 'counter', charged: 'sacred_sword' },
+  648: { fast: 'quick_attack', charged: 'psychic' },
+  649: { fast: 'metal_claw', charged: 'techno_blast' },
+  // Generation 7 Alola Iconic Signatures
+  724: { fast: 'vine_whip', charged: 'leaf_blade' },
+  727: { fast: 'snarl', charged: 'blast_burn' },
+  730: { fast: 'charm', charged: 'hydro_cannon' },
+  738: { fast: 'volt_switch', charged: 'x_scissor' },
+  745: { fast: 'rock_throw', charged: 'rock_slide' },
+  768: { fast: 'shadow_claw', charged: 'x_scissor' },
+  778: { fast: 'shadow_claw', charged: 'play_rough' },
+  784: { fast: 'dragon_breath', charged: 'dragon_claw' },
+  785: { fast: 'volt_switch', charged: 'dazzling_gleam' },
+  786: { fast: 'confusion', charged: 'dazzling_gleam' },
+  787: { fast: 'bullet_punch', charged: 'dazzling_gleam' },
+  788: { fast: 'water_gun', charged: 'surf' },
+  791: { fast: 'fire_spin', charged: 'meteor_mash' },
+  792: { fast: 'shadow_claw', charged: 'shadow_ball' },
+  800: { fast: 'psycho_cut', charged: 'dark_pulse' },
+  802: { fast: 'counter', charged: 'shadow_ball' },
+  807: { fast: 'volt_switch', charged: 'thunderbolt' },
+  809: { fast: 'thunder_shock', charged: 'flash_cannon' },
 };
 
 function inferBiomes(types: PokemonType[]): BiomeType[] {
@@ -268,10 +366,10 @@ const RAW_GEN1: RawTuple[] = [
   [151, 'Mew', ['Psychic'], 210, 210, 225, 'mythical', 151, null, 'psychic', '#f9a8d4', '#fbcfe8', '#38bdf8', 0.4, 4.0, 'So rare that it is still said to be a mirage by many experts. Only a few people have seen it worldwide.'],
 ];
 
-// Combined 251 Pokémon roster: Gen 1 Kanto (#001–#151) + Gen 2 Johto (#152–#251)
-const RAW_ALL: RawTuple[] = [...RAW_GEN1, ...RAW_GEN2];
+// Combined 737 Pokémon roster: Gen 1 Kanto (#001–#151) + Gen 2 Johto (#152–#251) + Gen 3 Hoenn (#252–#386) + Gen 4 Sinnoh (#387–#493) + Gen 5 Unova (#494–#649) + Gen 7 Alola (#722–#809)
+const RAW_ALL: RawTuple[] = [...RAW_GEN1, ...RAW_GEN2, ...RAW_GEN3, ...RAW_GEN4, ...RAW_GEN5, ...RAW_GEN7];
 
-export const POKEMON_251: PokemonSpecies[] = RAW_ALL.map((row) => {
+export const POKEMON_737: PokemonSpecies[] = RAW_ALL.map((row) => {
   const [
     id,
     name,
@@ -317,31 +415,8 @@ export const POKEMON_251: PokemonSpecies[] = RAW_ALL.map((row) => {
   };
 });
 
-// Standalone Special Research species (strictly excluded from Gen 1/2 wild pools & Pokédex — no Alola gen added)
+// Standalone Special Event species (outside standard regional Pokédex numbering)
 export const SPECIAL_EVENT_SPECIES: PokemonSpecies[] = [
-  {
-    id: 778,
-    name: 'Mimikyu',
-    types: ['Ghost', 'Fairy'],
-    baseAtk: 177,
-    baseDef: 199,
-    baseSta: 146,
-    rarity: 'mythical',
-    biomes: ['night'],
-    candyFamilyId: 778,
-    fastMoveId: 'shadow_claw',
-    chargedMoveId: 'play_rough',
-    heightM: 0.2,
-    weightKg: 0.7,
-    catchRate: 0.2,
-    fleeRate: 0.03,
-    archetype: 'ghost',
-    primaryColor: '#e8deb5',
-    secondaryColor: '#27272a',
-    accentColor: '#fb923c',
-    description:
-      'A lonely Ghost/Fairy Pokémon hidden beneath a handmade Pikachu rag disguise so it can make friends with trainers.',
-  },
   {
     id: 1500,
     name: 'Armored Mewtwo',
@@ -367,30 +442,38 @@ export const SPECIAL_EVENT_SPECIES: PokemonSpecies[] = [
   },
 ];
 
-// Backward-compatible export containing all 251 Pokémon (Gen 1 + Gen 2 only — no Alola)
-export const POKEMON_151: PokemonSpecies[] = POKEMON_251;
+// Backward-compatible exports containing all 737 Pokémon (Kanto + Johto + Hoenn + Sinnoh + Unova + Alola)
+export const POKEMON_474: PokemonSpecies[] = POKEMON_737;
+export const POKEMON_386: PokemonSpecies[] = POKEMON_737;
+export const POKEMON_251: PokemonSpecies[] = POKEMON_737;
+export const POKEMON_151: PokemonSpecies[] = POKEMON_737;
 
 export const POKEMON_BY_ID: Record<number, PokemonSpecies> = Object.fromEntries(
-  [...POKEMON_251, ...SPECIAL_EVENT_SPECIES].map((p) => [p.id, p]),
+  [...POKEMON_737, ...SPECIAL_EVENT_SPECIES].map((p) => [p.id, p]),
 );
 
 export function getSpecies(id: number): PokemonSpecies {
-  return POKEMON_BY_ID[id] ?? POKEMON_251[0];
+  return POKEMON_BY_ID[id] ?? POKEMON_737[0];
 }
 
-export function getGeneration(id: number): 1 | 2 {
-  return id <= 151 ? 1 : 2;
+export function getGeneration(id: number): 1 | 2 | 3 | 4 | 5 | 7 {
+  if (id <= 151) return 1;
+  if (id <= 251) return 2;
+  if (id <= 386) return 3;
+  if (id <= 493) return 4;
+  if (id <= 649) return 5;
+  return 7;
 }
 
 export function getEvolutionChain(speciesId: number): PokemonSpecies[] {
   const target = getSpecies(speciesId);
-  return [...POKEMON_251, ...SPECIAL_EVENT_SPECIES].filter((p) => p.candyFamilyId === target.candyFamilyId);
+  return [...POKEMON_737, ...SPECIAL_EVENT_SPECIES].filter((p) => p.candyFamilyId === target.candyFamilyId);
 }
 
-// Curated Raid Boss pools across Generation 1 (Kanto) & Generation 2 (Johto)
+// Curated Raid Boss pools across Gen 1 (Kanto), Gen 2 (Johto), Gen 3 (Hoenn), Gen 4 (Sinnoh), Gen 5 (Unova), and Gen 7 (Alola)
 export const RAID_BOSS_POOLS: Record<1 | 3 | 5 | 6, number[]> = {
-  1: [1, 4, 7, 25, 133, 129, 147, 152, 155, 158, 175, 179, 246],
-  3: [59, 65, 68, 94, 130, 131, 143, 149, 181, 196, 197, 208, 212, 214, 229, 248],
-  5: [144, 145, 146, 151, 243, 244, 245, 249, 250],
-  6: [150, 249, 250], // EX Mewtwo, Lugia & Ho-Oh Apex Raids
+  1: [1, 4, 7, 25, 133, 129, 147, 152, 155, 158, 175, 246, 252, 255, 258, 280, 349, 371, 374, 387, 390, 393, 403, 443, 447, 495, 498, 501, 532, 570, 607, 610, 633, 722, 725, 728, 744, 759, 782],
+  3: [59, 65, 68, 94, 130, 131, 143, 149, 181, 208, 212, 248, 254, 257, 260, 282, 306, 330, 350, 359, 373, 376, 389, 392, 395, 405, 445, 448, 464, 473, 530, 534, 553, 571, 609, 612, 635, 637, 724, 727, 730, 745, 768, 778, 784],
+  5: [144, 145, 146, 151, 243, 244, 245, 249, 250, 377, 378, 379, 380, 381, 382, 383, 384, 483, 484, 485, 487, 488, 491, 493, 638, 639, 640, 643, 644, 645, 646, 649, 785, 786, 787, 788, 791, 792, 800, 807],
+  6: [150, 249, 250, 384, 483, 484, 487, 643, 644, 791, 792], // Apex & EX Legendaries
 };

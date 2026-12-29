@@ -46,7 +46,7 @@ interface ThreePokemonStageProps {
   opponentSpeciesId?: number;
   isShiny?: boolean;
   opponentIsShiny?: boolean;
-  raidTier?: 1 | 3 | 5 | 6;
+  raidTier?: 1 | 3 | 4 | 5 | 6;
   attackVfx?: AttackVfxTrigger | null;
   throwTrigger?: ThrowBallTrigger | null;
   activeBallType?: BallType;
@@ -181,8 +181,9 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
       return;
     }
 
+    const isCompactStage = width <= 520;
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isCompactStage ? 1.5 : 1.75));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.14;
@@ -204,7 +205,7 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
     const keyLight = new THREE.DirectionalLight(0xfff7ed, 1.75);
     keyLight.position.set(3.5, 6.5, 4.8);
     keyLight.castShadow = !isSoftwareGl;
-    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.mapSize.set(isCompactStage ? 512 : 1024, isCompactStage ? 512 : 1024);
     keyLight.shadow.bias = -0.0005;
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
@@ -588,8 +589,13 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
           if ((child as THREE.Mesh).isMesh) {
             const m = child as THREE.Mesh;
             m.geometry?.dispose();
-            if (Array.isArray(m.material)) m.material.forEach((mm) => mm.dispose());
-            else m.material?.dispose();
+            if (Array.isArray(m.material)) {
+              m.material.forEach((mm) => {
+                if (!mm.userData?.shared) mm.dispose();
+              });
+            } else if (m.material && !m.material.userData?.shared) {
+              m.material.dispose();
+            }
           }
         });
       }
@@ -958,7 +964,7 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
           }
           throwBall.position.copy(ballPos);
           throwBall.rotation.x -= dt * 8;
-          if (phaseTime >= 0.75) {
+          if (phaseTime >= 0.48) {
             if (!resolvedFired) {
               resolvedFired = true;
               p.onBallResolved?.({ hit: false, throwBonus: 'normal', isCurveball: ballIsCurve, result: 'missed' });
@@ -967,10 +973,10 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
           }
         } else if (throwPhase === 'absorbing') {
           phaseTime += dt;
-          const t = Math.min(1, phaseTime / 0.52);
+          const t = Math.min(1, phaseTime / 0.36);
           // Ball arcs slightly up & faces Pokémon, hinged top lid opens wide!
           const hopY = 1.48 + Math.sin(t * Math.PI) * 0.48;
-          ballPos.set(THREE.MathUtils.lerp(ballPos.x, 0, dt * 8), hopY, THREE.MathUtils.lerp(ballPos.z, -0.35, dt * 8));
+          ballPos.set(THREE.MathUtils.lerp(ballPos.x, 0, dt * 10), hopY, THREE.MathUtils.lerp(ballPos.z, -0.35, dt * 10));
           throwBall.position.copy(ballPos);
           throwBall.rotation.set(0.42, 0, 0);
 
@@ -989,7 +995,7 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
             const shrink = Math.max(0.02, 1 - t * 1.15);
             mainActor.scale.setScalar(mainActorBaseScale * shrink);
             mainActor.position.set(0, THREE.MathUtils.lerp(0.1, hopY - 0.15, t), THREE.MathUtils.lerp(-0.6, -0.38, t));
-            mainActor.rotation.y += dt * 16;
+            mainActor.rotation.y += dt * 18;
             if (t > 0.88) mainActor.visible = false;
           }
           if (t >= 1) {
@@ -998,18 +1004,18 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
             if (captureBeam) captureBeam.visible = false;
             throwPhase = 'dropping';
             phaseTime = 0;
-            ballVel.set(0, -1.2, -0.2);
+            ballVel.set(0, -1.8, -0.2);
           }
         } else if (throwPhase === 'dropping') {
           phaseTime += dt;
-          ballVel.y -= 16 * dt;
+          ballVel.y -= 21 * dt;
           ballPos.y += ballVel.y * dt;
-          ballPos.z = THREE.MathUtils.damp(ballPos.z, -0.55, 8, dt);
+          ballPos.z = THREE.MathUtils.damp(ballPos.z, -0.55, 10, dt);
           if (ballPos.y <= 0.31) {
             ballPos.y = 0.31;
             if (!dropBounced) {
               dropBounced = true;
-              ballVel.y = 2.6;
+              ballVel.y = 2.4;
               soundFx.playBallBounce();
             } else {
               ballVel.y = 0;
@@ -1022,7 +1028,7 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
         } else if (throwPhase === 'wobbling') {
           phaseTime += dt;
           throwBall.position.set(0, 0.31, -0.55);
-          const wobblePeriod = 0.72;
+          const wobblePeriod = 0.46;
           const idx = Math.floor(phaseTime / wobblePeriod);
           const localT = (phaseTime % wobblePeriod) / wobblePeriod;
 
@@ -1032,7 +1038,7 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
               soundFx.playWobble();
             }
             // Authentic Pokémon GO crisp shake then settle pause
-            const shake = localT < 0.55 ? Math.sin((localT / 0.55) * Math.PI * 2) * 0.48 : 0;
+            const shake = localT < 0.58 ? Math.sin((localT / 0.58) * Math.PI * 2) * 0.48 : 0;
             throwBall.rotation.set(0, 0, shake);
             throwBall.position.x = -shake * 0.14;
             if (btnMesh) {
@@ -1070,8 +1076,8 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
         } else if (throwPhase === 'caught') {
           phaseTime += dt;
           throwBall.position.set(0, 0.31, -0.55);
-          throwBall.rotation.z = THREE.MathUtils.damp(throwBall.rotation.z, 0, 10, dt);
-          if (phaseTime >= 0.72 && !resolvedFired) {
+          throwBall.rotation.z = THREE.MathUtils.damp(throwBall.rotation.z, 0, 12, dt);
+          if (phaseTime >= 0.48 && !resolvedFired) {
             resolvedFired = true;
             p.onBallResolved?.({
               hit: true,
@@ -1082,7 +1088,7 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
           }
         } else if (throwPhase === 'escaped') {
           phaseTime += dt;
-          const t = Math.min(1, phaseTime / 0.42);
+          const t = Math.min(1, phaseTime / 0.28);
           if (mainActor) {
             mainActor.visible = true;
             mainActor.scale.setScalar(mainActorBaseScale * THREE.MathUtils.lerp(0.15, 1.0, t));
@@ -1129,7 +1135,7 @@ export const ThreePokemonStage: React.FC<ThreePokemonStageProps> = ({
 
       // Battle Attack VFX flight
       if (vfxTimer > 0 && vfxBall) {
-        vfxTimer -= dt;
+        vfxTimer -= dt * 1.45;
         const t = 1 - Math.max(0, vfxTimer / 0.52);
         if (vfxDir === 'playerToEnemy') {
           vfxBall.position.set(

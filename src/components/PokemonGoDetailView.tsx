@@ -65,10 +65,16 @@ const TYPE_SKY_GRADIENTS: Record<PokemonType, string> = {
   Normal: 'linear-gradient(180deg, #0f766e 0%, #2dd4bf 46%, #5eead4 84%, #ccfbf1 100%)',
 };
 
-// Genderless Kanto + Johto + Event species
+// Genderless Kanto + Johto + Hoenn + Sinnoh + Unova + Alola + Event species
 const GENDERLESS_IDS = new Set([
   81, 82, 100, 101, 120, 121, 132, 137, 144, 145, 146, 150, 151,
-  201, 233, 243, 244, 245, 249, 250, 251, 1500,
+  201, 233, 243, 244, 245, 249, 250, 251,
+  292, 337, 338, 343, 344, 374, 375, 376, 377, 378, 379, 382, 383, 384, 385, 386,
+  436, 437, 462, 474, 479, 480, 481, 482, 483, 484, 486, 487, 489, 490, 491, 492, 493,
+  494, 599, 600, 601, 615, 622, 623, 638, 639, 640, 643, 644, 646, 647, 648, 649,
+  772, 773, 774, 781, 785, 786, 787, 788, 789, 790, 791, 792, 793, 794, 795, 796,
+  797, 798, 799, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809,
+  1500,
 ]);
 
 // Crisp circular elemental type emblem (1-to-1 Pokémon GO style)
